@@ -38,5 +38,10 @@
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
-  "main": "dist-electron/main.js"
+  "main": "dist-electron/main.js",
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
+  }
 }
