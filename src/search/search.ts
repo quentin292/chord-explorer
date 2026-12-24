@@ -212,7 +212,7 @@ function textDocs(): Doc[] {
     ...ROOTS.map((root): Doc => {
       const french = FRENCH[root[0]] + (root[1] === '#' ? ' dièse' : root[1] === 'b' ? ' bémol' : '')
       const midi = 60 + pitchClass(root)
-      return { id: `note-${root}`, kind: 'note', title: `Note ${root}`, detail: `En français : ${french}.`, target: { page: 'keyboard', show: [midi] }, strong: [normalize(root), normalize(FRENCH[root[0]]) + root.slice(1), ...words(french)], weak: [], body: new Set(), sound: [midi] }
+      return { id: `note-${root}`, kind: 'note', title: `Note ${root}`, detail: `En français : ${french}.`, target: { page: 'keyboard', show: [midi] }, strong: [...new Set([normalize(root), normalize(FRENCH[root[0]]) + root.slice(1), ...words(french)])], weak: [], body: new Set(), sound: [midi] }
     }),
   ]
 }
@@ -232,7 +232,7 @@ function textResults({ words: list, hint, moods, text }: Query): Result[] {
     const score = sum / wanted.length
     if (score < 0.28 || matched * 2 < wanted.length) return []
     const boost = doc.kind === 'mood' && moods.length ? 1.15 : 1
-    return [{ id: doc.id, kind: doc.kind, title: doc.title, detail: doc.detail, target: doc.target, sound: doc.sound, score: 74 * score * boost * (doc.strong.length <= wanted.length ? 1.1 : 1) }]
+    return [{ id: doc.id, kind: doc.kind, title: doc.title, detail: doc.detail, target: doc.target, sound: doc.sound, score: 74 * score * boost * (1 + 0.2 / doc.strong.length) }]
   })
 }
 

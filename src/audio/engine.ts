@@ -95,9 +95,17 @@ export async function configureOutput(latency: Latency, device: string): Promise
 /** Délai entre une touche et le son, en millisecondes, mesuré par le système. */
 export const latencyMs = () => { const context = audio(); return Math.round((context.baseLatency + context.outputLatency) * 1000) }
 
+let idle: ReturnType<typeof setTimeout> | undefined
+/** Après deux minutes de silence, la carte son est libérée. La note suivante la réveille. */
+function sleepLater() {
+  clearTimeout(idle)
+  idle = setTimeout(() => { if ([...voices].every((v) => v.ended())) void ctx?.suspend(); else sleepLater() }, 120_000)
+}
+
 /** Démarre une voix à un instant donné : c'est aussi ce qu'utilise le lecteur. */
 export function voice(midi: number, velocity: number, when: number, instrument: InstrumentId = sound.instrument): Voice {
   const context = audio()
+  sleepLater()
   if (context.state === 'suspended') void context.resume()
   for (const old of voices) if (old.ended()) voices.delete(old)
   if (voices.size >= MAX_VOICES) {

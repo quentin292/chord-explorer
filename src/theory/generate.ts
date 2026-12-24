@@ -98,6 +98,8 @@ export function generateProgression(options: GenerateOptions, seed: number): Pro
       if (loops.length) choices = loops
       else choices = choices.filter((c) => c.target === undefined)
     }
+    // La tierce picarde n'a de sens qu'à la fin : ailleurs, elle brouille le mineur.
+    if (left > 1) choices = choices.filter((c) => c.kind !== 'borrowed' || pitchClass(c.root) !== pitchClass(key.root))
     const recent = chosen.slice(-3)
     chosen.push(weightedPick(choices, (c) => weight(c) * Math.exp(1.6 * mood.pull * transition(previous, c, key)) * (recent.includes(c) ? 0.25 : 1), random))
   }

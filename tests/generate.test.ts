@@ -22,6 +22,9 @@ describe('harmonie', () => {
   })
   test('la dissonance va du plus calme au plus tendu', () => {
     const values = ['C', 'Cmaj7', 'C7', 'C7b9'].map((s) => dissonance(chord(s)))
+    // Un accord augmenté n'a que des tierces, mais il n'est pas calme pour autant.
+    expect(dissonance(chord('Caug'))).toBeGreaterThan(dissonance(chord('Csus4')))
+    expect(dissonance(chord('Caug'))).toBeGreaterThan(0.2)
     expect(values).toEqual([...values].sort((a, b) => a - b))
     expect(values[0]).toBe(0)
   })

@@ -37,6 +37,8 @@ export function dissonance(chord: Chord): number {
   const pcs = chordPitchClasses(chord)
   let sum = 0
   pcs.forEach((a, i) => pcs.slice(i + 1).forEach((b) => { sum += [0, 1, 0.35, 0, 0, 0, 0.8][Math.min(mod12(a - b), mod12(b - a))] }))
+  // Trois tierces majeures empilées (accord augmenté) : aucun intervalle dur, mais aucun point d'appui non plus.
+  if (pcs.some((pc) => pcs.includes(mod12(pc + 4)) && pcs.includes(mod12(pc + 8)))) sum += 0.9
   return Math.min(1, sum / 3.5)
 }
 

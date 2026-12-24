@@ -22,8 +22,8 @@ const type = (id: string, symbol: string, name: string, formula: string, family:
 export const CHORD_TYPES: ChordType[] = [
   type('maj', '', 'Majeur', '1 3 5', 'Triades', 1, 'euphoric romantic cinematic', 'Stable, clair et affirmé.', 'Accord de repos en majeur (degré I). On le trouve aussi sur IV et V en majeur, et sur III, VI et VII en mineur.'),
   type('m', 'm', 'Mineur', '1 b3 5', 'Triades', 1, 'sad melancholic dark nostalgic', 'Stable mais plus sombre que le majeur : seule la tierce change.', 'Accord de repos en mineur (degré I). En majeur, il occupe les degrés II, III et VI.'),
-  type('dim', 'dim', 'Diminué', '1 b3 b5', 'Triades', 2, 'dark cinematic experimental', 'Instable : il contient un triton, qui cherche à se résoudre.', "Degré VII en majeur, II en mineur. Il mène bien vers l'accord situé un demi-ton au-dessus de sa fondamentale."),
-  type('aug', 'aug', 'Augmenté', '1 3 #5', 'Triades', 2, 'dreamy cinematic experimental', "Flottant : ses notes partagent l'octave en trois parties égales.", 'Accord de passage : sa quinte augmentée monte souvent d’un demi-ton. Il apparaît sur le degré III du mineur harmonique.'),
+  type('dim', 'dim', 'Diminué', '1 b3 b5', 'Triades', 2, 'dark cinematic experimental', 'Instable : il contient un triton, qui cherche à se résoudre.', "Degré VII en majeur, II en mineur. Il mène bien vers l’accord situé un demi-ton au-dessus de sa fondamentale."),
+  type('aug', 'aug', 'Augmenté', '1 3 #5', 'Triades', 2, 'dreamy cinematic experimental', "Flottant : ses notes partagent l’octave en trois parties égales.", 'Accord de passage : sa quinte augmentée monte souvent d’un demi-ton. Il apparaît sur le degré III du mineur harmonique.'),
   type('5', '5', 'Quinte (power chord)', '1 5', 'Triades', 1, 'dark euphoric cinematic', 'Neutre et puissant : sans tierce, il n’est ni majeur ni mineur.', 'Pour épaissir une basse ou un synthé saturé sans brouiller le son.'),
   type('sus2', 'sus2', 'Suspendu 2', '1 2 5', 'Suspendus', 1, 'dreamy ambient chill', 'Ouvert et aérien : la seconde remplace la tierce.', 'Remplace un accord majeur ou mineur pour laisser l’ambiance indécise.'),
   type('sus4', 'sus4', 'Suspendu 4', '1 4 5', 'Suspendus', 1, 'dreamy ambient cinematic', 'En attente : la quarte tend à descendre vers la tierce.', 'Juste avant l’accord majeur ou mineur de même fondamentale, pour retarder l’arrivée.'),
@@ -74,7 +74,7 @@ export const CHORD_TYPES: ChordType[] = [
 const BY_ID = new Map(CHORD_TYPES.map((t) => [t.id, t]))
 export function chordType(id: string): ChordType {
   const found = BY_ID.get(id)
-  if (!found) throw new Error(`Type d'accord inconnu : ${id}`)
+  if (!found) throw new Error(`Type d’accord inconnu : ${id}`)
   return found
 }
 
