@@ -1,7 +1,7 @@
 {
   "name": "chord-explorer",
   "productName": "Chord Explorer",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Logiciel Windows de composition et de théorie musicale",
@@ -10,7 +10,10 @@
     "typecheck": "tsc && tsc -p electron --noEmit",
     "test": "vitest run",
     "build": "node scripts/piano.mjs && vite build && tsc -p electron",
-    "start": "npm run build && electron ."
+    "start": "npm run build && electron .",
+    "test:app": "npm run build && node tests/app/app.mjs",
+    "test:sound": "node tests/app/audio.mjs",
+    "installer": "npm run build && electron-builder --win --publish never"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

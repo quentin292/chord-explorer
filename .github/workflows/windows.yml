@@ -1,0 +1,44 @@
+# Teste chaque envoi. Sur « main », prépare aussi l'installateur dans une version brouillon : il reste à appuyer sur « Publish release ».
+name: Windows
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Préparer la version à publier
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          draft=$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null || echo absente)
+          if [ "$draft" = false ]; then
+            echo "::notice::$tag est déjà publiée. Pour en préparer une autre, change la version dans package.json."
+            exit 0
+          fi
+          npx electron-builder --win --publish never
+          if [ "$draft" = absente ]; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Chord Explorer ${tag#v}" --notes-file NOUVEAUTES.md
+          else
+            gh release edit "$tag" --draft --target "$GITHUB_SHA" --notes-file NOUVEAUTES.md
+          fi
+          # latest.yml en dernier : il annonce la mise à jour, donc l'installateur doit déjà être là.
+          gh release upload "$tag" release/*.exe release/*.exe.blockmap --clobber
+          gh release upload "$tag" release/latest.yml --clobber

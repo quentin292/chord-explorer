@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { CHORD_TYPES, chordName, chordNotes, chordType, detectChords, inversionCount, isDominant, movement, parseChord, similarChords, smoothPlacement, voiceChord, voicingsFor, type VoicingId } from '../src/theory/chords'
-import { interval, intervalName, midiName, mod12, pitchClass, prettyNote, ROOTS, transpose } from '../src/theory/notes'
+import { interval, intervalName, midiName, createRandom, mod12, pitchClass, ROOTS, transpose } from '../src/theory/notes'
 import { degreeChord, fitsScale, harmonicScale, isMinorKey, SCALES, scaleNotes } from '../src/theory/scales'
 
 const notes = (symbol: string) => chordNotes(parseChord(symbol)!).join(' ')
@@ -46,7 +46,6 @@ test('contenu exact de chaque accord et de chaque gamme', () => {
 
 test('nom des touches', () => {
   expect([midiName(60), midiName(60, 5), midiName(21), midiName(63), midiName(108)]).toEqual(['C4', 'C5', 'A0', 'D#4', 'C8'])
-  expect(['Bb', 'F#', 'Bbb', 'F##', 'B'].map(prettyNote)).toEqual(['B♭', 'F♯', 'B𝄫', 'F𝄪', 'B'])
 })
 
 describe('accords', () => {
@@ -177,3 +176,13 @@ describe('gammes', () => {
   })
 })
 test('type inconnu : erreur claire', () => expect(() => chordType('zzz')).toThrow('inconnu'))
+
+test('garde-fous : ambiances connues, accords voisins vraiment proches, hasard entre 0 et 1', () => {
+  const known = 'melancholic sad dreamy dark nostalgic chill ambient romantic euphoric cinematic jazz experimental'.split(' ')
+  for (const type of CHORD_TYPES) for (const mood of type.moods) expect(known, type.id).toContain(mood)
+  for (const other of similarChords(parseChord('Cm7')!, 500)) expect(4 + chordNotes(other).length - 2 * other.common, chordName(other)).toBeLessThanOrEqual(2)
+  const random = createRandom(1)
+  const values = Array.from({ length: 1000 }, random)
+  expect(Math.max(...values)).toBeLessThan(1)
+  expect(Math.min(...values)).toBeGreaterThanOrEqual(0)
+})

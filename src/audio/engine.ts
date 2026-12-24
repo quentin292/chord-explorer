@@ -23,6 +23,9 @@ let ctx: AudioContext | undefined
 let bus: GainNode, wet: GainNode, master: GainNode
 let sound: Sound = { instrument: 'piano', volume: 0.7, velocity: 90, attack: null, release: null, reverb: 0.2, sustain: false }
 let output = { latency: 'interactive' as Latency, device: '' }
+let report = (_message: string, _error: unknown) => {}
+/** Pannes survenues hors d'une action de l'utilisateur : l'interface les affiche. */
+export const onAudioProblem = (listener: typeof report) => { report = listener }
 
 const voices = new Set<Voice>()
 const down = new Map<number, Voice>()
@@ -64,20 +67,34 @@ export function audio(): AudioContext {
   bus.connect(master)
   bus.connect(new ConvolverNode(ctx, { buffer: impulse(ctx) })).connect(wet).connect(master)
   master.connect(limiter).connect(ctx.destination)
-  if (output.device) void ctx.setSinkId(output.device).catch(() => {})
   return ctx
 }
+
+let lost = false
+/** Une sortie débranchée passe le son à celle de Windows ; rebranchée, elle le reprend. */
+async function followDevice() {
+  const context = audio()
+  try {
+    await context.setSinkId(output.device)
+    lost = false
+  } catch (error) {
+    if (!lost) report('La sortie audio choisie n’est pas branchée. Le son passe par celle de Windows.', error)
+    lost = true
+    await context.setSinkId('').catch(() => {})
+  }
+}
+navigator.mediaDevices?.addEventListener('devicechange', () => { if (ctx && output.device) void followDevice() })
 
 export function configureSound(next: Sound) {
   if (sound.sustain && !next.sustain && !pedals.sustain) releaseHeld()
   sound = next
-  if (next.instrument === 'piano') void loadPiano().catch(() => {})
+  if (next.instrument === 'piano') void loadPiano().catch((error) => report('Les sons du piano n’ont pas pu être chargés. Choisis un autre instrument, ou relance le logiciel.', error))
   if (!ctx) return
   master.gain.setTargetAtTime(next.volume ** 2, ctx.currentTime, 0.02)
   wet.gain.setTargetAtTime(next.reverb, ctx.currentTime, 0.02)
 }
 
-/** Change la sortie ou la latence. Une sortie débranchée renvoie vers celle de Windows. */
+/** Change la sortie ou la latence. */
 export async function configureOutput(latency: Latency, device: string): Promise<void> {
   if (latency !== output.latency && ctx) {
     allNotesOff()
@@ -85,11 +102,8 @@ export async function configureOutput(latency: Latency, device: string): Promise
     ctx = undefined
   }
   output = { latency, device }
-  const context = audio()
-  await context.setSinkId(device).catch(async () => {
-    await context.setSinkId('')
-    throw new Error('Cette sortie audio n’est pas disponible. Le son passe par la sortie de Windows.')
-  })
+  lost = false
+  await followDevice()
 }
 
 /** Délai entre une touche et le son, en millisecondes, mesuré par le système. */

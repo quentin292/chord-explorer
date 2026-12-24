@@ -45,8 +45,6 @@ export const SPELLINGS = [['C'], ['Db', 'C#'], ['D'], ['Eb', 'D#'], ['E'], ['F']
 /** Nom d'une touche. FL Studio appelle le do central C5 (middleC = 5), la notation scientifique C4. */
 export const midiName = (midi: number, middleC = 4) => SPELLINGS[mod12(midi)].at(-1)! + (Math.floor(midi / 12) - 5 + middleC)
 
-export const prettyNote = (note: string) => note[0] + note.slice(1).replace('##', '𝄪').replace('bb', '𝄫').replace('#', '♯').replace('b', '♭')
-
 /** Hasard reproductible : la même graine redonne la même musique. */
 export function createRandom(seed: number) {
   return () => {

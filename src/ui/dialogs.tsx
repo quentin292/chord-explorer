@@ -23,8 +23,10 @@ export function SearchDialog() {
   useEffect(() => setIndex(0), [query, kind])
   useEffect(() => { list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }) }, [index])
   // La dernière recherche est retrouvée à la prochaine ouverture.
-  useEffect(() => { const timer = setTimeout(() => setTool('search', { text, kind }), 400); return () => clearTimeout(timer) }, [text, kind])
-  const open = (result: Result | undefined) => { if (!result) return; setTool('search', { text, kind }); close(); openTarget(result.target, result.title) }
+  const latest = useRef(saved)
+  latest.current = { text, kind }
+  useEffect(() => () => setTool('search', latest.current), [])
+  const open = (result: Result | undefined) => { if (!result) return; close(); openTarget(result.target, result.title) }
   const listen = (result: Result) => result.kind === 'scale' ? playNotes(result.id, result.sound!.map((midi, i) => ({ midi, start: i * 0.5, beats: 0.5, velocity: 90 }))) : strike(result.sound!)
   return (
     <Dialog title="Rechercher" wide onClose={close}>

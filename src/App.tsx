@@ -7,7 +7,7 @@ import { configureOutput, configureSound, noteOff, noteOn } from './audio/engine
 import { applyColors, PALETTES } from './app/palettes'
 import { attachShortcuts } from './app/keys'
 import { transposeWithToast } from './app/transpose'
-import { editProgression, fail, flushNow, get, go, goBack, redo, set, setSettings, undo, useProgression, useStore } from './app/store'
+import { editProgression, flushNow, get, go, goBack, redo, set, setSettings, undo, useProgression, useStore } from './app/store'
 import type { Page } from './app/types'
 import { Button, NumberField, Questions, Toasts, Tooltip } from './ui/kit'
 import { KeyPicker, MeterPicker } from './ui/chord'
@@ -113,7 +113,7 @@ export function App() {
   useEffect(() => {
     if (!touched.current && latency === 'interactive' && !device) { touched.current = true; return }
     touched.current = true
-    configureOutput(latency, device).catch((error) => { fail(error instanceof Error ? error.message : 'Sortie audio indisponible.', error); setSettings({ device: '' }) })
+    void configureOutput(latency, device)
   }, [latency, device])
   useEffect(() => selectMidiInput(midi), [midi])
   useEffect(() => {

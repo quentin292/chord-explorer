@@ -394,6 +394,92 @@ const parts = {
     await app.close()
   },
 
+  /** Ce qui doit être retenu, les pannes de matériel et la mémoire après un long usage. */
+  async finition() {
+    const data = newData()
+    let { app, page, errors } = await start(data)
+    const view = () => app.evaluate(({ BrowserWindow, screen }) => { const w = BrowserWindow.getAllWindows()[0]; return { max: w.isMaximized(), full: w.isFullScreen(), min: w.getMinimumSize(), ...w.getBounds(), area: screen.getPrimaryDisplay().workArea } })
+    const first = await view()
+    assert.ok(!first.max && !first.full && first.width < first.area.width && first.height < first.area.height, 'ni maximisée, ni plein écran, ni plus grande que l’écran')
+    assert.ok(first.min[0] >= 900 && first.min[1] >= 550, 'taille minimale')
+    // Filtres, comparaison, recherche, défilement.
+    await nav(page, 'Accords')
+    await page.getByLabel('Famille').selectOption({ index: 2 })
+    const count = await page.locator('.card.chord').count()
+    await nav(page, 'Bibliothèque')
+    await page.locator('.scroll').first().evaluate((e) => { e.scrollTop = 300 })
+    await page.waitForTimeout(100)
+    await page.locator('.card').nth(9).click()
+    await page.keyboard.press('Alt+ArrowLeft')
+    await until('le défilement retrouvé', () => page.locator('.scroll').first().evaluate((e) => e.scrollTop === 300))
+    await page.keyboard.press('Control+k')
+    await page.locator('.search input').fill('dorien')
+    await page.keyboard.press('Escape')
+    assert.equal(await page.locator('dialog[open]').count(), 0, 'Échap ferme la recherche')
+    await page.keyboard.press('Control+k')
+    assert.equal(await page.locator('.search input').inputValue(), 'dorien')
+    await page.keyboard.press('Escape')
+    await nav(page, 'Gammes')
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].maximize())
+    await until('la fenêtre agrandie', async () => (await view()).max)
+    clean(errors)
+    await app.close();
+    ({ app, page, errors } = await start(data))
+    assert.ok((await view()).max, 'état agrandi retenu')
+    await page.locator('.nav button[aria-current]', { hasText: 'Gammes' }).waitFor()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize())
+    await until('la taille d’avant', async () => { const now = await view(); return !now.max && Math.abs(now.width - first.width) <= 4 && Math.abs(now.height - first.height) <= 4 })
+    await nav(page, 'Accords')
+    await page.locator('.card.chord').first().waitFor()
+    assert.equal(await page.locator('.card.chord').count(), count, 'filtre retenu')
+    await page.getByLabel('Effacer les filtres').click()
+    assert.ok((await page.locator('.card.chord').count()) > count)
+
+    // Casque débranché puis rebranché : message, son sur la sortie de Windows, retour au casque.
+    await tap(page, `
+      window.__sinks = []; window.__plugged = true
+      AudioContext.prototype.setSinkId = async function (id) { if (id && !window.__plugged) throw new Error('absent'); window.__sinks.push(id) }
+      navigator.mediaDevices.enumerateDevices = async () => (window.__plugged ? [{ kind: 'audiooutput', deviceId: 'casque', label: 'Mon casque' }] : [])
+      const start = AudioScheduledSourceNode.prototype.start; window.__live = 0
+      for (const type of [OscillatorNode, AudioBufferSourceNode]) { const own = type.prototype.start ?? start; type.prototype.start = function (...rest) { window.__live++; this.addEventListener('ended', () => window.__live--); return own.apply(this, rest) } }`)
+    await page.keyboard.press('Control+,')
+    await page.getByLabel('Sortie audio').selectOption('casque')
+    const sinks = () => page.evaluate(() => window.__sinks.at(-1))
+    await until('le casque', async () => (await sinks()) === 'casque')
+    const plug = (here) => page.evaluate((on) => { window.__plugged = on; navigator.mediaDevices.dispatchEvent(new Event('devicechange')) }, here)
+    await plug(false)
+    await page.getByText('La sortie audio choisie n’est pas branchée.').waitFor()
+    await until('la sortie de Windows', async () => (await sinks()) === '')
+    await plug(true)
+    await until('le retour du casque', async () => (await sinks()) === 'casque')
+
+    // Long usage : 600 notes et 150 changements de page. Les voix et la mémoire sont rendues.
+    const cdp = await page.context().newCDPSession(page)
+    const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); return (await cdp.send('Runtime.getHeapUsage')).usedSize / 1e6 }
+    const nodes = async () => (await cdp.send('Memory.getDOMCounters'))
+    const use = async (rounds) => page.evaluate(async (n) => {
+      const pages = [...document.querySelectorAll('.nav button')].slice(0, 10), codes = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI']
+      for (let i = 0; i < n; i++) {
+        pages[i % 10].click()
+        await new Promise((r) => setTimeout(r, 25))
+        if (i % 10 !== 2) continue
+        for (let k = 0; k < 40; k++) { const code = codes[k % 8]; window.dispatchEvent(new KeyboardEvent('keydown', { code, key: 'x', bubbles: true })); await new Promise((r) => setTimeout(r, 8)); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: 'x', bubbles: true })) }
+      }
+    }, rounds)
+    await page.getByLabel('Instrument').first().selectOption('analog')
+    await use(30)
+    await until('les voix rendues', () => page.evaluate(() => window.__live === 0), 9000)
+    const before = [await heap(), (await nodes()).jsEventListeners]
+    await use(150)
+    await until('les voix rendues après un long usage', () => page.evaluate(() => window.__live === 0), 9000)
+    const after = [await heap(), (await nodes()).jsEventListeners]
+    console.log('mémoire et écouteurs :', JSON.stringify([before, after].map(([mb, n]) => [Math.round(mb * 10) / 10, n])))
+    assert.ok(after[0] - before[0] < 3, 'mémoire stable')
+    assert.ok(after[1] - before[1] < 60, 'écouteurs rendus')
+    clean(errors)
+    await app.close()
+  },
+
   /** Toutes les pages, à plusieurs tailles et dans plusieurs palettes : rien ne dépasse, le texte se lit. */
   async affichage() {
     const { app, page, errors } = await start(newData())
