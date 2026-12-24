@@ -113,7 +113,7 @@ export type Passing = 'none' | 'diatonic' | 'chromatic'
 
 const fifth = (chord: Chord) => interval(chordType(chord.type).formula.find((token) => interval(token).degree === 5) ?? '1').semitones
 
-export function generateBass(blocks: Block[], key: Key, style: BassStyle, octave: number, passing: Passing): Note[] {
+export function generateBass(blocks: Block[], key: Key, style: BassStyle, octave: number, passing: Passing, bar = 4): Note[] {
   const scale = scalePitchClasses(key)
   const rootOf = (chord: Chord) => 12 * (octave + 1) + pitchClass(chord.root)
   return blocks.flatMap((block, i) => {
@@ -127,7 +127,11 @@ export function generateBass(blocks: Block[], key: Key, style: BassStyle, octave
       if (at < block.beats - 1e-6) notes.push({ midi, start: start + at, beats: Math.min(beats, block.beats - at), velocity: at === 0 ? 100 : 86 })
     }
     if (style === 'syncopated') {
-      for (let bar = 0; bar < block.beats; bar += 4) for (const [at, beats, midi] of [[0, 1.5, root], [1.5, 1, root], [2.5, 0.5, top], [3, 1, root]]) add(bar + at, midi, beats)
+      // Le motif dure quatre temps, mais il repart à chaque mesure : à trois temps, il est coupé.
+      for (let from = 0; from < block.beats; from += bar) for (let turn = 0; turn < bar; turn += 4) for (const [step, beats, midi] of [[0, 1.5, root], [1.5, 1, root], [2.5, 0.5, top], [3, 1, root]]) {
+        const at = turn + step
+        if (at < bar) add(from + at, midi, Math.min(beats, bar - at))
+      }
     } else {
       const tones = chordType(block.type).formula.map((token) => interval(token).semitones).filter((s) => s < 12)
       const line = { octaves: [root, root + 12], arpeggio: [root, top, root + 12, top], walking: [root, ...tones.slice(1, 3).map((s) => root + s), root + 12] }[style as 'octaves'] ?? [root]

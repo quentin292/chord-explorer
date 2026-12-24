@@ -21,6 +21,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Ouvrir le vrai logiciel
+        run: node tests/app/app.mjs projets
       - name: Préparer la version à publier
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         shell: bash

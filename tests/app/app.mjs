@@ -1,7 +1,7 @@
 // Essais dans le vrai logiciel. « node tests/app/app.mjs » lance tout ; un nom en argument lance une seule partie.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import toneMidi from '@tonejs/midi'
@@ -296,6 +296,13 @@ const parts = {
     clean(errors)
     await page.waitForTimeout(800)
 
+    // Le logiciel reste ouvert jusqu'au lendemain : la copie du nouveau jour se fait au premier enregistrement.
+    const today = join(data, 'sauvegardes', `${new Date().toISOString().slice(0, 10)}.db`)
+    rmSync(today)
+    await nav(page, 'Studio')
+    await add(page, 'Em7')
+    await until('la copie du jour', () => existsSync(today))
+
     // Enregistrement impossible : un autre programme verrouille la base.
     const lock = new DatabaseSync(join(data, 'chord-explorer.db'))
     lock.exec('BEGIN EXCLUSIVE')
@@ -322,6 +329,14 @@ const parts = {
     ({ app, page } = await start(data))
     await page.getByText('Le fichier de projets était abîmé.').waitFor()
     await app.close()
+
+    // Dossier choisi introuvable (clé USB retirée) : le dossier d'origine le remplace pour de bon, et on le dit.
+    writeFileSync(join(data, 'config.json'), JSON.stringify({ dataDir: join(data, 'cle-absente') }));
+    ({ app, page } = await start(data))
+    await page.getByText('Le dossier des projets est introuvable').waitFor()
+    assert.equal(await page.evaluate(async () => (await window.api.start()).dataDir), data)
+    await app.close()
+    assert.equal(JSON.parse(readFileSync(join(data, 'config.json'), 'utf8')).dataDir, data)
   },
 
   async reglages() {

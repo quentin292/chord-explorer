@@ -4,7 +4,7 @@ import { chordName, voicingsFor, type Chord } from '../theory/chords'
 import { blocksToNotes, newBlock, type Block, type Meter, type Progression, type Project } from '../theory/music'
 import type { Key } from '../theory/scales'
 import { smoothPlacements } from '../ui/music'
-import { addProgression, addProject, currentProgression, editProgression, editProject, currentProject, fail, get, go, openProgression, set, setProfile, toast, undo } from './store'
+import { addProgression, addProject, copyProject, currentProgression, editProgression, editProject, currentProject, fail, get, go, openProgression, set, setProfile, toast, undo } from './store'
 import { parseProject } from './validate'
 
 export const sameChord = (a: Chord, b: Chord) => a.root === b.root && a.type === b.type
@@ -86,18 +86,19 @@ export async function importFiles(files: Iterable<File>) {
     try {
       if (file.size > 20_000_000) throw new Error('Ce fichier est trop gros pour un fichier MIDI ou un projet.')
       if (/\.midi?$/i.test(file.name)) {
-        const progression = importMidi(new Uint8Array(await file.arrayBuffer()), file.name)
+        const { progression, ignored } = importMidi(new Uint8Array(await file.arrayBuffer()), file.name)
         if (!progression.chords.length && !progression.melody.length && !progression.bass.length) throw new Error('Ce fichier MIDI ne contient aucune note.')
         addProgression(progression)
         go('studio')
-        toast(`${file.name} : ${progression.chords.length} accords reconnus.`)
+        const found = [`${progression.chords.length} accord${progression.chords.length > 1 ? 's' : ''}`, progression.melody.length && 'une mélodie', progression.bass.length && 'une basse'].filter(Boolean).join(', ')
+        toast(`${file.name} : ${found}.${ignored.length ? ` Pistes laissées de côté : ${ignored.join(', ')}.` : ''}`, { tone: ignored.length ? 'error' : 'info' })
       } else {
         let content: unknown
         try { content = JSON.parse(await file.text()) } catch { content = null }
         const project = parseProject((content as { project?: unknown } | null)?.project)
         if (!project) throw new Error('Ce fichier n’est pas un projet Chord Explorer, ou il est abîmé.')
         const exists = get().projects.some((p) => p.id === project.id)
-        addProject(exists ? { ...project, id: crypto.randomUUID(), name: `${project.name} (copie)` } : project)
+        addProject(exists ? copyProject(project, `${project.name} (copie)`) : project)
         toast(`Projet « ${project.name} » importé.`)
       }
     } catch (error) {

@@ -135,6 +135,11 @@ describe('basse', () => {
       })
     }
   })
+  test('syncopée : le même rythme à chaque mesure, même à trois temps', () => {
+    const rhythm = (beats: number, bar: number) => generateBass([newBlock(chord('Cm7'), { beats })], Cm, 'syncopated', 2, 'none', bar).map((n) => [n.start, n.beats])
+    expect(rhythm(6, 3)).toEqual([[0, 1.5], [1.5, 1], [2.5, 0.5], [3, 1.5], [4.5, 1], [5.5, 0.5]])
+    expect(rhythm(8, 4)).toEqual([[0, 1.5], [1.5, 1], [2.5, 0.5], [3, 1], [4, 1.5], [5.5, 1], [6.5, 0.5], [7, 1]])
+  })
   test('la note de passage est à un ou deux demi-tons de l’accord suivant', () => {
     const notes = generateBass(blocks, Cm, 'pulse', 2, 'chromatic')
     blockStarts(blocks).slice(1).forEach((start) => {

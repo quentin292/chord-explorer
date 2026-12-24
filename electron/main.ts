@@ -34,11 +34,18 @@ let lastExport = ''
 function openStore() {
   let notice: string | null = null
   if (config.dataDir !== userData && !existsSync(config.dataDir)) {
-    notice = `Le dossier des projets est introuvable : ${config.dataDir}. Le dossier d’origine est utilisé en attendant.`
-    store = open(userData)
-  } else store = open(config.dataDir)
-  try { store.backup(new Date().toISOString().slice(0, 10)) } catch (error) { log(`copie du jour : ${error}`) }
+    // Le changement est gardé : sinon, le travail fait maintenant disparaîtrait de la liste au retour du dossier.
+    notice = `Le dossier des projets est introuvable : ${config.dataDir}. Tes projets se rangent maintenant dans le dossier d’origine. Quand l’autre sera de retour, rouvre-le dans les Réglages.`
+    config.dataDir = userData
+    saveConfig()
+  }
+  store = open(config.dataDir)
+  backupToday()
   return notice ?? store.notice
+}
+/** Une copie par jour. Appelée aussi à chaque enregistrement : le logiciel peut rester ouvert plusieurs jours. */
+function backupToday() {
+  try { store.backup(new Date().toISOString().slice(0, 10)) } catch (error) { log(`copie du jour : ${error}`) }
 }
 
 function createWindow() {
@@ -160,7 +167,7 @@ else {
       crashNotice = notice = null
       return start
     })
-    handle('save', (docs: Doc[]) => store.save(checkDocs(docs)))
+    handle('save', (docs: Doc[]) => { store.save(checkDocs(docs)); backupToday() })
     ipcMain.on('save-now', (event, docs: Doc[]) => {
       try {
         if (!fromApp(event)) throw new Error('Demande refusée')
@@ -171,7 +178,6 @@ else {
     handle('remove', (id: string) => { if (isId(id)) store.remove(id) })
     handle('versions', (id: string) => (isId(id) ? store.versions(id) : []))
     handle('deleted', () => store.deleted())
-    handle('backup', (reason: string) => store.backup(`avant-${cleanName(String(reason))}-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}`))
     handle('export', (files: FileToSave[]) => {
       if (!Array.isArray(files) || !files.length || !files.every((file) => typeof file.name === 'string' && file.data instanceof Uint8Array)) throw new Error('Export invalide')
       const folder = existsSync(config.exportDir) ? config.exportDir : app.getPath('documents')

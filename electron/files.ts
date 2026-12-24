@@ -20,8 +20,11 @@ export function freeName(folder: string, name: string): string {
   return candidate
 }
 
-/** Retire ce que Windows refuse dans un nom de fichier. */
-export const cleanName = (name: string) => name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/[. ]+(?=\.[a-z]+$)|[. ]+$/gi, '').trim().slice(0, 120) || 'Sans titre'
+/** Retire ce que Windows refuse dans un nom de fichier. Un nom trop long est coupé au milieu : la fin porte la partie et l'extension. */
+export function cleanName(name: string) {
+  const clean = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').replace(/[. ]+(?=\.[a-z]+$)|[. ]+$/gi, '').trim() || 'Sans titre'
+  return clean.length > 120 ? clean.slice(0, 100) + clean.slice(-20) : clean
+}
 
 export function createLog(file: string) {
   return (message: string) => {

@@ -75,7 +75,8 @@ describe('export MIDI', () => {
 
 describe('import MIDI', () => {
   test('retrouve accords, placement, mélodie, basse, tonalité et tempo', () => {
-    const result = importMidi(writeMidi(parts, 92, [4, 4], 'x'), 'Mon idée.mid')
+    const { progression: result, ignored } = importMidi(writeMidi(parts, 92, [4, 4], 'x'), 'Mon idée.mid')
+    expect(ignored).toEqual([])
     expect(result.name).toBe('Mon idée')
     expect(result.chords.map(chordName)).toEqual(['Cm7', 'Abmaj7', 'Ebmaj7', 'Bb7'])
     expect(result.chords.map((b) => b.beats)).toEqual([4, 4, 4, 2])
@@ -84,6 +85,29 @@ describe('import MIDI', () => {
     expect(result.bass).toEqual(progression.bass)
     expect(result.bpm).toBe(92)
     expect(result.key).toEqual(key)
+  })
+  test('sans piste d’accords, la mélodie et la basse restent', () => {
+    const [, melody, bass] = parts
+    const both = importMidi(writeMidi([melody, bass], 92, [4, 4], 'x'), 'x.mid').progression
+    expect([both.melody, both.bass]).toEqual([progression.melody, progression.bass])
+    const alone = importMidi(writeMidi([melody], 92, [4, 4], 'x'), 'x.mid').progression
+    expect([alone.melody, alone.bass]).toEqual([progression.melody, []])
+  })
+  test('une piste en trop est signalée', () => {
+    const second = { name: 'Contrechant', notes: progression.melody.map((note) => ({ ...note, midi: note.midi - 7 })) }
+    expect(importMidi(writeMidi([...parts, second], 92, [4, 4], 'x'), 'x.mid').ignored).toEqual(['Contrechant'])
+  })
+  test('mesure impossible : 4/4, sans tourner sans fin', () => {
+    expect(readMidi(writeMidi(parts, 92, [0, 4], 'x')).meter).toEqual([4, 4])
+    expect(readMidi(writeMidi(parts, 92, [6, 8], 'x')).meter).toEqual([6, 8])
+  })
+  // Avant, 20 000 notes figeaient l'écran plus de trois secondes. La limite est large : le PC de GitHub est plus lent.
+  test('gros fichier : lu sans longue attente', () => {
+    const notes = Array.from({ length: 20000 }, (_, i) => ({ midi: 48 + (i % 4) * 4, start: Math.floor(i / 4), beats: 1, velocity: 90 }))
+    const file = writeMidi([{ name: 'x', notes }], 92, [4, 4], 'x')
+    const start = performance.now()
+    importMidi(file, 'x.mid')
+    expect(performance.now() - start).toBeLessThan(2500)
   })
   test('arpège : l’accord est reconnu mesure par mesure', () => {
     const arpeggio = [60, 63, 67, 70].map((midi, i) => ({ midi, start: i, beats: 1, velocity: 80 })).concat([56, 60, 63, 67].map((midi, i) => ({ midi, start: 4 + i, beats: 1, velocity: 80 })))

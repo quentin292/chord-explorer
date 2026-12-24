@@ -1,7 +1,7 @@
 import midiPackage from '@tonejs/midi'
 import { detectChords, inversionCount, voiceChord, voicingsFor, type Chord, type Placement } from '../theory/chords'
 import { detectKey } from '../theory/harmony'
-import { barBeats, blocksToNotes, newBlock, newProgression, type Block, type Meter, type Note, type Progression } from '../theory/music'
+import { barBeats, blocksToNotes, lastBeat, newBlock, newProgression, safeMeter, type Block, type Meter, type Note, type Progression } from '../theory/music'
 import { mod12, pitchClass } from '../theory/notes'
 
 const { Midi } = midiPackage
@@ -59,13 +59,21 @@ export function readMidi(data: Uint8Array): MidiContent {
       notes: track.notes.map((note) => ({ midi: note.midi, start: beats(note.ticks), beats: Math.max(1 / 32, beats(note.durationTicks)), velocity: Math.max(1, Math.round(note.velocity * 127)) })),
     }))
   if (!tracks.length) throw new Error('Ce fichier MIDI ne contient aucune note.')
-  const [top, bottom] = midi.header.timeSignatures[0]?.timeSignature ?? [4, 4]
-  return { name: midi.header.name, bpm: Math.round((midi.header.tempos[0]?.bpm ?? 120) * 100) / 100, meter: [top, bottom], tracks }
+  return { name: midi.header.name, bpm: Math.round((midi.header.tempos[0]?.bpm ?? 120) * 100) / 100, meter: safeMeter(midi.header.timeSignatures[0]?.timeSignature), tracks }
 }
 
 const average = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length
 /** Nombre moyen de notes tenues ensemble : 1 pour une mélodie, 3 ou plus pour des accords. */
-const polyphony = (notes: Note[]) => average(notes.map((note) => notes.filter((n) => n.start <= note.start + 0.02 && n.start + n.beats > note.start + 0.02).length))
+function polyphony(notes: Note[]): number {
+  const starts = notes.map((note) => note.start).sort((a, b) => a - b)
+  const ends = notes.map((note) => note.start + note.beats).sort((a, b) => a - b)
+  let begun = 0, over = 0
+  return average(starts.map((start) => {
+    while (starts[begun] <= start + 0.02) begun++
+    while (ends[over] <= start + 0.02) over++
+    return begun - over
+  }))
+}
 
 /** Placement qui redonne le mieux les touches jouées. */
 function placementOf(chord: Chord, keys: number[], octave: number): Placement {
@@ -83,7 +91,7 @@ function placementOf(chord: Chord, keys: number[], octave: number): Placement {
 export function analyseChords(notes: Note[], bar: number): Block[] {
   if (!notes.length) return []
   const snap = (beat: number) => Math.round(beat * 4) / 4
-  const end = Math.max(...notes.map((note) => snap(note.start + note.beats)))
+  const end = snap(lastBeat(notes))
   // On découpe là où plusieurs notes démarrent ensemble, et à chaque mesure pour les arpèges.
   const onsets = new Map<number, number>()
   for (const note of notes) onsets.set(snap(note.start), (onsets.get(snap(note.start)) ?? 0) + 1)
@@ -92,10 +100,16 @@ export function analyseChords(notes: Note[], bar: number): Block[] {
   const edges = [...cuts].filter((beat) => beat < end).sort((a, b) => a - b).concat(end)
 
   const blocks: Block[] = []
+  // On avance dans les notes triées avec le découpage : seules les notes proches sont comparées.
+  const sorted = [...notes].sort((a, b) => a.start - b.start)
+  let next = 0
+  let near: Note[] = []
   for (let i = 0; i < edges.length - 1; i++) {
     const [from, to] = [edges[i], edges[i + 1]]
     const length = to - from
-    const inside = notes.filter((note) => Math.min(note.start + note.beats, to) - Math.max(note.start, from) > Math.min(0.2, length / 4))
+    near = near.filter((note) => note.start + note.beats > from)
+    while (next < sorted.length && sorted[next].start < to) near.push(sorted[next++])
+    const inside = near.filter((note) => Math.min(note.start + note.beats, to) - Math.max(note.start, from) > Math.min(0.2, length / 4))
     const keys = [...new Set(inside.map((note) => note.midi))].sort((a, b) => a - b)
     const found = detectChords(keys)[0]
     const previous = blocks.at(-1)
@@ -113,8 +127,8 @@ export function analyseChords(notes: Note[], bar: number): Block[] {
   return blocks
 }
 
-/** Transforme un fichier MIDI en progression : accords reconnus, mélodie et basse séparées. */
-export function importMidi(data: Uint8Array, fileName: string): Progression {
+/** Transforme un fichier MIDI en progression : accords reconnus, mélodie et basse séparées. `ignored` : les pistes sans place. */
+export function importMidi(data: Uint8Array, fileName: string): { progression: Progression; ignored: string[] } {
   const { bpm, meter, tracks } = readMidi(data)
   const poly = tracks.filter((track) => polyphony(track.notes) >= 1.8)
   const mono = tracks.filter((track) => !poly.includes(track)).sort((a, b) => average(a.notes.map((n) => n.midi)) - average(b.notes.map((n) => n.midi)))
@@ -128,13 +142,14 @@ export function importMidi(data: Uint8Array, fileName: string): Progression {
   for (const note of all) weights[mod12(note.midi)] += note.beats
   // C mineur et Eb majeur ont les mêmes notes : l'accord de départ indique le plus souvent la tonique.
   if (chords.length) weights[pitchClass(chords[0].root)] += 0.1 * weights.reduce((a, b) => a + b)
-  return newProgression({
+  const progression = newProgression({
     name: fileName.replace(/\.midi?$/i, ''),
     key: detectKey(weights),
     bpm: Math.min(300, Math.max(20, bpm)),
     meter,
     chords,
-    melody: poly.length ? melody?.notes ?? [] : [],
-    bass: poly.length ? bass?.notes ?? [] : [],
+    melody: melody?.notes ?? [],
+    bass: bass?.notes ?? [],
   })
+  return { progression, ignored: mono.filter((track) => track !== melody && track !== bass).map((track) => track.name || 'sans nom') }
 }

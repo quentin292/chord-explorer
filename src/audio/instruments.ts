@@ -9,7 +9,7 @@ type Instrument = Envelope & {
   /** Branche les sources sur `out` et les démarre à `when`. */
   build: (ctx: BaseAudioContext, out: AudioNode, midi: number, force: number, when: number) => AudioScheduledSourceNode[]
 }
-export type Voice = { midi: number; started: number; release: (at: number, seconds?: number) => void; ended: () => boolean }
+export type Voice = { midi: number; release: (at: number, seconds?: number) => void; ended: () => boolean }
 
 const frequency = (midi: number) => 440 * 2 ** ((midi - 69) / 12)
 
@@ -197,7 +197,6 @@ export function startVoice(ctx: BaseAudioContext, out: AudioNode, id: Instrument
   let end = Infinity
   return {
     midi,
-    started: when,
     release(at, seconds = release) {
       if (at < when) {
         // Lecture arrêtée avant que cette note programmée ne démarre.

@@ -20,7 +20,6 @@ export type Api = {
   versions(id: string): Promise<Version[]>
   /** Dernier état de chaque projet supprimé. */
   deleted(): Promise<(Version & { id: string })[]>
-  backup(reason: string): Promise<void>
   /** Demande où enregistrer. Renvoie l'emplacement, ou null si l'utilisateur annule. */
   exportFiles(files: FileToSave[]): Promise<string | null>
   chooseExportDir(): Promise<string | null>

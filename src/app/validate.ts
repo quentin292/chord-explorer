@@ -1,5 +1,5 @@
 import { CHORD_TYPES, VOICINGS, type Chord } from '../theory/chords'
-import { newId, type Block, type Meter, type Note, type Progression, type Project } from '../theory/music'
+import { newId, safeMeter, type Block, type Meter, type Note, type Progression, type Project } from '../theory/music'
 import { SCALES, type Key } from '../theory/scales'
 import { isColor } from './palettes'
 import { DEFAULT_PROFILE, DEFAULT_SETTINGS } from './defaults'
@@ -22,10 +22,6 @@ function key(value: unknown): Key {
   return isRoot(raw.root) && SCALES.some((scale) => scale.id === raw.scale) ? { root: raw.root, scale: raw.scale as string } : { root: 'C', scale: 'minor' }
 }
 export const METERS: Meter[] = [[4, 4], [3, 4], [2, 4], [5, 4], [7, 4], [6, 8], [9, 8], [12, 8], [7, 8]]
-function meter(value: unknown): Meter {
-  const [top, bottom] = list(value)
-  return typeof top === 'number' && Number.isInteger(top) && top >= 1 && top <= 32 && [1, 2, 4, 8, 16, 32].includes(bottom as number) ? [top, bottom as number] : [4, 4]
-}
 const notes = (value: unknown): Note[] => list(value).map(object).filter((n) => [n.midi, n.start, n.beats].every((v) => typeof v === 'number' && Number.isFinite(v)) && (n.beats as number) > 0 && (n.start as number) >= 0)
   .map((n) => ({ midi: Math.round(number(n.midi, 0, 127, 60)), start: n.start as number, beats: n.beats as number, velocity: Math.round(number(n.velocity, 1, 127, 90)) }))
 const blocks = (value: unknown): Block[] => list(value).filter(isChord).map((chord) => {
@@ -34,7 +30,7 @@ const blocks = (value: unknown): Block[] => list(value).filter(isChord).map((cho
 })
 function progression(value: unknown): Progression {
   const raw = object(value)
-  return { id: id(raw.id), name: text(raw.name, 'Sans titre') || 'Sans titre', key: key(raw.key), bpm: number(raw.bpm, 20, 300, 90), meter: meter(raw.meter), chords: blocks(raw.chords), melody: notes(raw.melody), bass: notes(raw.bass), notes: text(raw.notes, '', 20000) }
+  return { id: id(raw.id), name: text(raw.name, 'Sans titre') || 'Sans titre', key: key(raw.key), bpm: number(raw.bpm, 20, 300, 90), meter: safeMeter(raw.meter), chords: blocks(raw.chords), melody: notes(raw.melody), bass: notes(raw.bass), notes: text(raw.notes, '', 20000) }
 }
 
 /** null si ce n'est pas un projet. */
@@ -65,7 +61,7 @@ export function parseSettings(value: unknown): Settings {
   if (!SCALES.some((scale) => scale.id === tools.scale.scale) || !isRoot(tools.scale.root)) tools.scale = DEFAULT_SETTINGS.tools.scale
   if (tools.mood.scale && !SCALES.some((scale) => scale.id === tools.mood.scale)) tools.mood.scale = null
   if (!isRoot(tools.mood.root)) tools.mood.root = 'C'
-  tools.mood.meter = meter(tools.mood.meter)
+  tools.mood.meter = safeMeter(tools.mood.meter)
   tools.compare = tools.compare.filter(isChord).slice(0, 4)
   tools.keyboard.show = tools.keyboard.show.filter((midi) => Number.isInteger(midi) && midi >= 0 && midi < 128)
   settings.recent = settings.recent.filter((entry) => typeof entry === 'string')

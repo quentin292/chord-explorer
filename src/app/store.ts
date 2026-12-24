@@ -173,6 +173,9 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
   if (!current) return set({ [from]: state[from].slice(0, -1) })
   set({ projects: state.projects.map((p) => (p === current ? { ...snapshot, updated: Date.now() } : p)), [from]: state[from].slice(0, -1), [to]: [...state[to], current] })
   mark(snapshot.id)
+  // On montre toujours ce qui change : sans cela, un autre projet serait modifié sans qu'on le voie.
+  const changed = snapshot.progressions.find((p) => !current.progressions.includes(p))
+  if (currentProject().id !== snapshot.id || (changed && currentProgression().id !== changed.id)) openProgression(snapshot.id, changed?.id)
 }
 export const undo = () => travel('past', 'future')
 export const redo = () => travel('future', 'past')
@@ -216,16 +219,23 @@ export async function load() {
   const read = (json: string): unknown => { try { return JSON.parse(json) } catch { return null } }
   const app_ = (id: string) => read(docs.find((doc) => doc.kind === 'app' && doc.id === id)?.json ?? 'null')
   const projects: Project[] = []
+  const rescued: string[] = []
   let damaged = 0
   for (const doc of docs) if (doc.kind === 'project') {
-    const project = parseProject(read(doc.json))
-    // Un projet illisible n'est ni effacé ni réécrit : il reste dans la base, et on le signale.
+    let project = parseProject(read(doc.json))
+    if (!project) {
+      // Un projet illisible n'est pas effacé : sa dernière version lisible s'ouvre à sa place, sinon on le signale.
+      window.api.log(`projet illisible : ${doc.id}`)
+      project = (await window.api.versions(doc.id)).map(({ json }) => parseProject(read(json))).find((version) => version !== null) ?? null
+      if (project) rescued.push(`« ${project.name} »`)
+      else damaged++
+    }
     if (project) projects.push({ ...project, id: doc.id })
-    else { damaged++; window.api.log(`projet illisible : ${doc.id}`) }
   }
   projects.sort((a, b) => b.updated - a.updated)
   if (!projects.length) projects.push(newProject('Mon premier projet'))
   set({ settings: parseSettings(app_('settings')), profile: parseProfile(app_('profile')), projects, app, past: [], future: [], back: [], selected: null })
   if (notice) toast(notice, { tone: 'error' })
-  if (damaged) toast(`${damaged} projet${damaged > 1 ? 's' : ''} n’a pas pu être ouvert. Le contenu est conservé : tu peux restaurer une version depuis la page Projets.`, { tone: 'error' })
+  if (rescued.length) toast(`Abîmé, donc rouvert dans sa dernière version lisible : ${rescued.join(', ')}.`, { tone: 'error' })
+  if (damaged) toast(`${damaged} projet${damaged > 1 ? 's sont illisibles' : ' est illisible'}. Rien n’a été effacé : le contenu reste dans le dossier des projets.`, { tone: 'error' })
 }

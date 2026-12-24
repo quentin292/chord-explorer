@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Doc, Version } from './api.js'
@@ -30,9 +30,11 @@ function connect(file: string): DatabaseSync {
   }
 }
 
+/** Copies complètes, la plus récente d'abord. C'est la date qui compte : les noms « avant-… » ne suivent pas l'ordre du temps. */
 const backupFiles = (dir: string) => {
   const folder = join(dir, BACKUPS)
-  return existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.db')).sort().reverse().map((name) => join(folder, name)) : []
+  if (!existsSync(folder)) return []
+  return readdirSync(folder).filter((name) => name.endsWith('.db')).map((name) => join(folder, name)).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)
 }
 
 /** Ouvre la base. Si elle est abîmée, elle est mise de côté et la copie saine la plus récente prend sa place. */
@@ -105,8 +107,8 @@ export function open(dir: string) {
       rmSync(partial, { force: true })
       db.prepare('VACUUM INTO ?').run(partial)
       renameSync(partial, file)
-      const daily = backupFiles(dir).filter((path) => /\d{4}-\d\d-\d\d\.db$/.test(path) && !path.includes('avant'))
-      for (const old of daily.slice(KEEP_DAILY)) rmSync(old)
+      const daily = readdirSync(folder).filter((name) => /^\d{4}-\d\d-\d\d\.db$/.test(name)).sort()
+      for (const old of daily.slice(0, -KEEP_DAILY)) rmSync(join(folder, old))
     },
     copyTo(target: string) {
       mkdirSync(target, { recursive: true })

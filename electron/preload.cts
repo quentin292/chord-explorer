@@ -8,7 +8,6 @@ const api: Api = {
   remove: (id) => ipcRenderer.invoke('remove', id),
   versions: (id) => ipcRenderer.invoke('versions', id),
   deleted: () => ipcRenderer.invoke('deleted'),
-  backup: (reason) => ipcRenderer.invoke('backup', reason),
   exportFiles: (files) => ipcRenderer.invoke('export', files),
   chooseExportDir: () => ipcRenderer.invoke('choose-export-dir'),
   chooseDataDir: () => ipcRenderer.invoke('choose-data-dir'),

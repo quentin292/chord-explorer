@@ -19,6 +19,11 @@ export type Progression = {
 export type Project = { id: string; name: string; description: string; progressions: Progression[]; created: number; updated: number }
 
 export const newId = () => crypto.randomUUID()
+/** Mesure sûre : une valeur impossible, comme 0/4 dans un fichier abîmé, devient 4/4. */
+export function safeMeter(value: unknown): Meter {
+  const [top, bottom] = Array.isArray(value) ? value : []
+  return Number.isInteger(top) && top >= 1 && top <= 32 && [1, 2, 4, 8, 16, 32].includes(bottom) ? [top, bottom] : [4, 4]
+}
 export const barBeats = ([top, bottom]: Meter) => (top * 4) / bottom
 export const totalBeats = (blocks: { beats: number }[]) => blocks.reduce((sum, block) => sum + block.beats, 0)
 export const lastBeat = (notes: Note[]) => notes.reduce((end, note) => Math.max(end, note.start + note.beats), 0)

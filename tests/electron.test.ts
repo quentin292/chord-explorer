@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
@@ -67,6 +67,25 @@ describe('stockage', () => {
     expect(readdirSync(dir).some((name) => name.includes('abime'))).toBe(true)
     repaired.close()
   })
+  test('fichier abîmé : c’est la date qui compte, pas le nom de la copie', () => {
+    const store = open(dir)
+    store.save([project('a', 'vieux')])
+    store.backup('avant-mise-a-jour-1.0.0')
+    store.save([project('a', 'hier')])
+    store.backup('2026-12-23')
+    store.close()
+    utimesSync(join(dir, 'sauvegardes', 'avant-mise-a-jour-1.0.0.db'), 1000, 1000)
+    writeFileSync(join(dir, DB_NAME), 'ceci n’est pas une base'.repeat(200))
+    const repaired = open(dir)
+    expect(repaired.all()).toEqual([project('a', 'hier')])
+    repaired.close()
+  })
+  test('copies : le tri marche aussi dans un dossier dont le nom contient « avant »', () => {
+    const store = open(join(dir, 'davantage'))
+    for (let day = 10; day < 20; day++) store.backup(`2026-01-${day}`)
+    expect(readdirSync(join(dir, 'davantage', 'sauvegardes'))).toHaveLength(7)
+    store.close()
+  })
   test('copies : sept jours gardés, les copies « avant » jamais effacées, aucune remplacée', () => {
     const store = open(dir)
     store.backup('avant-import-2026-01-01')
@@ -113,6 +132,9 @@ describe('fenêtre', () => {
 describe('fichiers', () => {
   test('noms acceptés par Windows et jamais écrasés', () => {
     expect([cleanName('Nuit: d/hiver?.mid'), cleanName('...'), cleanName('  a  b. ')]).toEqual(['Nuit d hiver.mid', 'Sans titre', 'a b'])
+    const long = cleanName(`${'A'.repeat(200)} - Accords.mid`)
+    expect(long).toHaveLength(120)
+    expect(long).toMatch(/A - Accords\.mid$/)
     writeFileSync(join(dir, 'Basse.mid'), '')
     writeFileSync(join(dir, 'Basse (2).mid'), '')
     expect(freeName(dir, 'Basse.mid')).toBe(join(dir, 'Basse (3).mid'))

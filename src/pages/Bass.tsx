@@ -20,7 +20,7 @@ export default function Bass() {
   const make = (patch: Partial<{ style: BassStyle; octave: number; passing: Passing }> = {}) => {
     const next = { style, octave, passing, ...patch }
     setTool('bass', next)
-    replacePart('bass', generateBass(p.chords, p.key, next.style, next.octave, next.passing), 'Basse réécrite.')
+    replacePart('bass', generateBass(p.chords, p.key, next.style, next.octave, next.passing, bar), 'Basse réécrite.')
   }
   if (!p.chords.length) return <div className="empty tall"><h3>Il faut d’abord des accords</h3><p>La basse suit les accords de « {p.name} », qui est encore vide.</p><div className="row"><Button tone="primary" onClick={() => go('studio')}>Aller au Studio</Button><Button onClick={() => go('moods')}>Partir d’une ambiance</Button></div></div>
   const low = 12 * (octave + 1)

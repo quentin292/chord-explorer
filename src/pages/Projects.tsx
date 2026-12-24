@@ -5,7 +5,7 @@ import { exportProject, importFiles, pickFiles } from '../app/actions'
 import { addProject, copyProject, currentProject, editProject, fail, flush, go, openProgression, removeProject, toast, useStore } from '../app/store'
 import { parseProject } from '../app/validate'
 import { chordName } from '../theory/chords'
-import { newId, newProject, type Project } from '../theory/music'
+import { newProject, type Project } from '../theory/music'
 import { keyName } from '../theory/scales'
 import { Button, confirm, Dialog, Empty, prompt, Scroll } from '../ui/kit'
 
@@ -24,7 +24,7 @@ function Restore({ project, onClose }: { project: Project | null; onClose: () =>
     const found = read(version.json)
     if (!found) return toast('Cette version est abîmée. Essaie la précédente.', { tone: 'error' })
     // Une ancienne version revient à côté du projet actuel : rien n'est écrasé.
-    addProject(project ? { ...found, id: newId(), name: `${found.name} (${date(version.saved)})` } : { ...found, id: version.id })
+    addProject(project ? copyProject(found, `${found.name} (${date(version.saved)})`) : { ...found, id: version.id })
     toast(`« ${found.name} » est revenu.`)
     onClose()
   }
