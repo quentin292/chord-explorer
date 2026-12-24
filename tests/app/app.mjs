@@ -34,7 +34,8 @@ const level = (page) => page.evaluate(() => window.__level?.() ?? 0)
 const parts = {
   async clavier() {
     const { app, page, errors } = await start(newData())
-    await tap(page)
+    // Le piano se charge lentement : une touche enfoncée avant la fin doit quand même sonner.
+    await tap(page, "const load = window.fetch; window.fetch = async (url, ...rest) => { if (String(url).includes('/piano/')) await new Promise((done) => setTimeout(done, 2500)); return load(url, ...rest) }")
     await nav(page, 'Accords')
     await page.locator('.dock .piano').waitFor()
     // Touches physiques : A Z E en AZERTY sont KeyQ KeyW KeyE.

@@ -1,6 +1,7 @@
 Chord Explorer devient plus simple : tout tourne autour de tes suites d'accords.
 
 - **Un accord cliqué s'arrête toujours.** Le bouton « Maintien », qui le faisait durer sans fin, a disparu.
+- **Le premier accord s'entend toujours**, même si le piano n'a pas fini de se charger.
 - **Bouton Stop**, toujours visible : il coupe tous les sons d'un coup.
 - **Choix de l'instrument** toujours visible en haut.
 - **Le Studio est la page principale.** Il s'ouvre au lancement, avec ta suite en gros accords.

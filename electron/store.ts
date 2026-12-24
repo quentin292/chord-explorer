@@ -14,7 +14,8 @@ const VERSION_EVERY = 10 * 60_000
 export type Store = ReturnType<typeof open>
 
 function connect(file: string): DatabaseSync {
-  const db = new DatabaseSync(file)
+  // Une sauvegarde ou un antivirus peut lire la base un court instant : on attend au lieu d'échouer.
+  const db = new DatabaseSync(file, { timeout: 1000 })
   try {
     const { quick_check } = db.prepare('PRAGMA quick_check').get() as { quick_check: string }
     if (quick_check !== 'ok') throw new Error(quick_check)

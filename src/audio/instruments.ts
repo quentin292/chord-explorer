@@ -93,14 +93,19 @@ function needLayer(file: number): Promise<void> {
 /** Charge la couche moyenne : le piano est jouable. Les deux autres (130 Mo) attendent la première note douce ou forte. */
 export const loadPiano = () => needLayer(8)
 
-function piano(ctx: BaseAudioContext, out: AudioNode, midi: number, force: number, when: number) {
+function piano(ctx: BaseAudioContext, out: AudioNode, midi: number, force: number, when: number): AudioScheduledSourceNode[] {
   const base = Math.min(108, Math.max(21, 21 + 3 * Math.round((midi - 21) / 3)))
   const wanted = LAYERS.find((layer) => force <= layer.upTo) ?? LAYERS[2]
   // En attendant la bonne couche, la moyenne la remplace.
   needLayer(wanted.file).catch(() => {})
   const layer = samples.has(`${wanted.file}/${base}`) ? wanted : LAYERS[1]
   const buffer = samples.get(`${layer.file}/${base}`)
-  if (!buffer) return []
+  if (!buffer) {
+    // Le piano se charge encore : la note part dès qu'il est prêt.
+    const late: AudioScheduledSourceNode[] = []
+    loadPiano().then(() => { late.push(...piano(ctx, out, midi, force, when)) }, () => {})
+    return late
+  }
   const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: 2 ** ((midi - base) / 12) })
   source.connect(gain(ctx, layer.level, out))
   source.start(when)
