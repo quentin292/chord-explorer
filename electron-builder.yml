@@ -1,0 +1,27 @@
+appId: com.quentin292.chordexplorer
+productName: Chord Explorer
+copyright: Copyright © 2026 quentin292
+directories: { output: release }
+files: [dist, dist-electron, package.json]
+npmRebuild: false
+electronLanguages: [fr, en-US]
+# Le programme installé ne peut pas servir à lancer un autre script Node.
+electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false }
+win:
+  target: nsis
+  icon: build/icon.ico
+nsis:
+  # Un seul clic, sans droits d'administrateur. Les projets restent dans %APPDATA%, même après une désinstallation.
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Chord Explorer
+  artifactName: Chord-Explorer-Installation-${version}.${ext}
+  installerLanguages: [fr_FR, en_US]
+publish:
+  provider: github
+  owner: quentin292
+  repo: chord-explorer
+  releaseType: draft

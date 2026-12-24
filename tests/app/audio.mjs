@@ -15,13 +15,15 @@ const results = await page.evaluate(async () => {
   const start = performance.now()
   await loadPiano()
   const loaded = Math.round(performance.now() - start)
-  await new Promise((done) => setTimeout(done, 2500))
   const rate = 48000
   const render = async (id, midi, velocity, seconds = 2.2, off = 1.4) => {
     const ctx = new OfflineAudioContext(2, rate * (seconds + 3), rate)
     startVoice(ctx, ctx.destination, id, midi, velocity, 0.1, { attack: null, release: null }).release(0.1 + off)
     return ctx.startRendering()
   }
+  // Les couches douce et forte se chargent à la première note qui en a besoin.
+  for (const v of [20, 127]) await render('piano', 60, v)
+  await new Promise((done) => setTimeout(done, 2500))
   const rms = (data, from, to) => Math.sqrt(data.slice(from * rate, to * rate).reduce((s, v) => s + v * v, 0) / ((to - from) * rate))
   const pitch = (data, expected) => {
     // Autocorrélation autour de la période attendue, un demi-ton de chaque côté, affinée par parabole.

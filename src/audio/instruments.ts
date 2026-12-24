@@ -62,7 +62,7 @@ const LAYERS = [
 ]
 const SECONDS = 10
 const samples = new Map<string, AudioBuffer>()
-let loading: Promise<void> | undefined
+const layers = new Map<number, Promise<void>>()
 
 async function loadLayer(file: number) {
   await Promise.all(Array.from({ length: 30 }, async (_, i) => {
@@ -82,17 +82,22 @@ async function loadLayer(file: number) {
     samples.set(`${file}/${midi}`, short)
   }))
 }
-/** Charge la couche moyenne, puis les autres. La promesse se résout dès que le piano est jouable. */
-export function loadPiano(): Promise<void> {
-  loading ??= loadLayer(8)
-    .then(() => { void Promise.all([loadLayer(5), loadLayer(12)]).catch(() => {}) })
-    .catch((error) => { loading = undefined; throw error })
-  return loading
+/** Charge une couche une seule fois. Après un échec, la prochaine demande réessaie. */
+function needLayer(file: number): Promise<void> {
+  const known = layers.get(file)
+  if (known) return known
+  const promise = loadLayer(file).catch((error) => { layers.delete(file); throw error })
+  layers.set(file, promise)
+  return promise
 }
+/** Charge la couche moyenne : le piano est jouable. Les deux autres (130 Mo) attendent la première note douce ou forte. */
+export const loadPiano = () => needLayer(8)
 
 function piano(ctx: BaseAudioContext, out: AudioNode, midi: number, force: number, when: number) {
   const base = Math.min(108, Math.max(21, 21 + 3 * Math.round((midi - 21) / 3)))
   const wanted = LAYERS.find((layer) => force <= layer.upTo) ?? LAYERS[2]
+  // En attendant la bonne couche, la moyenne la remplace.
+  needLayer(wanted.file).catch(() => {})
   const layer = samples.has(`${wanted.file}/${base}`) ? wanted : LAYERS[1]
   const buffer = samples.get(`${layer.file}/${base}`)
   if (!buffer) return []
