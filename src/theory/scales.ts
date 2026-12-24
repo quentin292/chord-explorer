@@ -42,21 +42,26 @@ export function getScale(id: string): Scale {
 
 export const scaleNotes = ({ root, scale }: Key) => getScale(scale).formula.map((token) => transpose(root, token))
 export const scalePitchClasses = ({ root, scale }: Key) => getScale(scale).formula.map((token) => mod12(pitchClass(root) + interval(token).semitones))
-export const keyName = ({ root, scale }: Key) => `${root} ${getScale(scale).name.toLowerCase()}`
+const KEY_NAMES: Record<string, string> = { major: 'majeur', minor: 'mineur' }
+export const keyName = ({ root, scale }: Key) => `${root} ${KEY_NAMES[scale] ?? getScale(scale).name.toLowerCase()}`
 
-/** Gamme de sept degrés sur laquelle on construit les accords : les pentatoniques renvoient à leur gamme mère. */
-export function harmonicScale(id: string): string {
+/** Gamme de sept degrés sur laquelle on construit les accords : les pentatoniques et le blues renvoient à leur gamme mère.
+ *  Les gammes symétriques (par tons, diminuées) n'en ont pas. */
+export function harmonicScale(id: string): string | null {
   const { formula } = getScale(id)
   const degrees = new Set(formula.map((token) => interval(token).degree))
   if (formula.length === 7 && degrees.size === 7) return id
+  if (formula.length > 7 || !formula.includes('5')) return null
   return formula.includes('b3') && !formula.includes('3') ? 'minor' : 'major'
 }
 
-export const isMinorKey = (key: Key) => getScale(harmonicScale(key.scale)).formula.includes('b3')
+export const isMinorKey = (key: Key) => getScale(harmonicScale(key.scale) ?? key.scale).formula.includes('b3')
 
 /** Accord obtenu en empilant des tierces sur un degré (0 à 6), ou null s'il n'a pas de nom courant. */
 export function degreeChord(key: Key, degree: number, size: 3 | 4): Chord | null {
-  const seven = { root: key.root, scale: harmonicScale(key.scale) }
+  const scale = harmonicScale(key.scale)
+  if (!scale) return null
+  const seven = { root: key.root, scale }
   const notes = scaleNotes(seven)
   const target = Array.from({ length: size }, (_, i) => pitchClass(notes[(degree + 2 * i) % 7]))
   const found = CHORD_TYPES.find((t) => {

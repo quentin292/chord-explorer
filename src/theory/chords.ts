@@ -89,15 +89,16 @@ const ALIASES: Record<string, string> = {
   M: 'maj', maj: 'maj', min: 'm', mi: 'm', '-': 'm', o: 'dim', '°': 'dim', '+': 'aug', sus: 'sus4',
   M7: 'maj7', Maj7: 'maj7', ma7: 'maj7', Δ: 'maj7', Δ7: 'maj7', '7M': 'maj7', min7: 'm7', mi7: 'm7', '-7': 'm7',
   ø: 'm7b5', ø7: 'm7b5', 'min7b5': 'm7b5', '-7b5': 'm7b5', o7: 'dim7', '°7': 'dim7', mM7: 'mmaj7', mMaj7: 'mmaj7',
-  M9: 'maj9', Maj9: 'maj9', min9: 'm9', '-9': 'm9', M13: 'maj13', min11: 'm11', '-11': 'm11', '+7': '7#5', '7+': '7#5', aug7: '7#5', add2: 'add9', min6: 'm6', '-6': 'm6', alt: '7alt',
+  M9: 'maj9', Maj9: 'maj9', min9: 'm9', '-9': 'm9', M13: 'maj13', min11: 'm11', '-11': 'm11', '+7': '7#5', '7+': '7#5', aug7: '7#5', add2: 'add9', '7sus': '7sus4', '9sus': '9sus4', '13sus': '13sus4', ma9: 'maj9', minmaj7: 'mmaj7', dim7M: 'dimmaj7', m7add11: 'm7add11', min6: 'm6', '-6': 'm6', alt: '7alt',
 }
 
 export function parseChord(text: string): Chord | null {
-  const match = /^([A-G])([#b]{0,2})(.*)$/.exec(text.trim().replaceAll('♯', '#').replaceAll('♭', 'b'))
+  // « C/E » : la note de basse ne change pas le nom de l'accord.
+  const match = /^([A-G])(##?|bb?)?(.*)$/.exec(text.trim().replaceAll('♯', '#').replaceAll('♭', 'b').replace(/\/[A-G][#b]?$/, ''))
   if (!match) return null
   const suffix = match[3].replace(/[()\s]/g, '')
-  const found = CHORD_TYPES.find((t) => t.symbol.replace(/[()]/g, '') === suffix)?.id ?? ALIASES[suffix]
-  return found ? { root: match[1] + match[2], type: found } : null
+  const found = CHORD_TYPES.find((t) => t.symbol.replace(/[()]/g, '') === suffix)?.id ?? (Object.hasOwn(ALIASES, suffix) ? ALIASES[suffix] : undefined)
+  return found ? { root: match[1] + (match[2] ?? ''), type: found } : null
 }
 
 /** Graphie la plus lisible d'une fondamentale : C#m plutôt que Dbm, mais Db plutôt que C#. */
@@ -116,12 +117,14 @@ export function detectChords(midis: number[]): Detected[] {
   const results: Detected[] = []
   for (const pc of played) {
     for (const { id, formula, difficulty } of CHORD_TYPES) {
+      // Cm(b6) et Abmaj7 ont les mêmes notes : on garde le nom que tout le monde emploie.
+      if (id === 'mb6') continue
       const expected = formula.map((token) => mod12(pc + interval(token).semitones))
       const extra = [...played].filter((p) => !expected.includes(p)).length
       const missing = formula.filter((_, i) => !played.has(expected[i]))
       // La quinte juste s'omet couramment dans les accords de quatre notes et plus.
       const omittedFifth = formula.length > 3 && missing.length === 1 && missing[0] === '5'
-      const score = -3 * extra - (omittedFifth ? 1 : 2 * missing.length) + (pc === bass ? 1.5 : 0) - difficulty / 10
+      const score = -3 * extra - 2 * missing.length + (pc === bass ? 1.5 : 0) - difficulty / 10
       if (score > -4) results.push({ root: spellRoot(pc, id), type: id, bass, exact: !extra && (!missing.length || omittedFifth), score })
     }
   }
@@ -184,7 +187,7 @@ const letterBase = (root: string) => {
 }
 
 export const inversionCount = (chord: Chord, voicing: VoicingId) =>
-  voicing === 'shell' ? 3 : chordType(chord.type).formula.length - (voicing === 'rootless' ? 1 : 0)
+  !voicingsFor(chord.type).includes(voicing) ? chordType(chord.type).formula.length : voicing === 'shell' ? 3 : chordType(chord.type).formula.length - (voicing === 'rootless' ? 1 : 0)
 
 /** Déplacement total des voix entre deux accords, en demi-tons. */
 export const movement = (from: number[], to: number[]) =>
@@ -198,7 +201,10 @@ export function smoothPlacement(previous: number[], chord: Chord, voicing: Voici
   for (const candidateOctave of [octave - 1, octave, octave + 1]) {
     for (let inversion = 0; inversion < inversionCount(chord, voicing); inversion++) {
       const placement = { octave: candidateOctave, inversion, voicing }
-      const cost = movement(previous, voiceChord(chord, placement))
+      const keys = voiceChord(chord, placement)
+      // Au-delà d'une quinte autour du milieu de l'octave demandée, on ramène l'accord : sans cela il dérive.
+      const drift = Math.abs(keys.reduce((a, b) => a + b, 0) / keys.length - (12 * (octave + 1) + 7))
+      const cost = movement(previous, keys) + 2 * Math.max(0, drift - 7)
       if (cost < bestCost) [best, bestCost] = [placement, cost]
     }
   }

@@ -7,3 +7,5 @@ release/
 .DS_Store
 Thumbs.db
 docs/design/*.png
+public/piano/
+.planning/
