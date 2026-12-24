@@ -211,7 +211,7 @@ const parts = {
     await page.keyboard.press('Control+z')
     assert.equal(await count(), made)
     // Place et hauteur, comptées depuis la première note : la grille peut changer de taille.
-    const starts = () => page.locator('.roll-notes i').evaluateAll((notes) => notes.map((n) => `${n.style.left} ${Math.round((parseFloat(n.style.top) - parseFloat(notes[0].style.top)) / (n.offsetHeight + 1))}`))
+    const starts = () => page.locator('.roll-notes i').evaluateAll((notes) => notes.map((n) => `${n.style.left} ${Math.round((parseFloat(n.style.top) - parseFloat(notes[0].style.top)) / (parseFloat(n.style.height) + 2))}`))
     const first = await starts()
     const ruler = await page.locator('.ruler').boundingBox()
     await page.mouse.click(ruler.x + ruler.width * 0.9, ruler.y + 20)
