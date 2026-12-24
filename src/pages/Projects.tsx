@@ -25,11 +25,11 @@ function Restore({ project, onClose }: { project: Project | null; onClose: () =>
     if (!found) return toast('Cette version est abîmée. Essaie la précédente.', { tone: 'error' })
     // Une ancienne version revient à côté du projet actuel : rien n'est écrasé.
     addProject(project ? { ...found, id: newId(), name: `${found.name} (${date(version.saved)})` } : { ...found, id: version.id })
-    toast(`« ${found.name} » est revenu.`)
+    toast(`« ${found.name} » est revenu.`)
     onClose()
   }
   return (
-    <Dialog title={project ? `Versions de « ${project.name} »` : 'Projets supprimés'} onClose={onClose}>
+    <Dialog title={project ? `Versions de « ${project.name} »` : 'Projets supprimés'} onClose={onClose}>
       <p>{project ? 'Une copie est gardée toutes les dix minutes de travail, vingt au plus. Une version restaurée s’ajoute à côté du projet actuel.' : 'Le dernier état de chaque projet supprimé reste ici.'}</p>
       {!list && <p className="muted">Lecture…</p>}
       {list?.length === 0 && <Empty title={project ? 'Pas encore d’ancienne version' : 'Aucun projet supprimé'} />}
@@ -48,9 +48,9 @@ export default function Projects() {
   const rename = async (project: Project) => { const name = await prompt('Renommer le projet', 'Nom', project.name); if (name) editProject(project.id, (p) => ({ ...p, name })) }
   const describe = async (project: Project) => { const description = await prompt('Description du projet', 'Description', project.description, { long: true, action: 'Enregistrer' }); if (description !== null) editProject(project.id, (p) => ({ ...p, description })) }
   const remove = async (project: Project) => {
-    if (busy || !(await confirm({ title: `Supprimer « ${project.name} » ?`, text: 'Le projet quitte la liste. Tu pourras le retrouver avec « Projets supprimés ».', action: 'Supprimer', danger: true }))) return
+    if (busy || !(await confirm({ title: `Supprimer « ${project.name} » ?`, text: 'Le projet quitte la liste. Tu pourras le retrouver avec « Projets supprimés ».', action: 'Supprimer', danger: true }))) return
     setBusy(true)
-    try { await removeProject(project.id); toast(`« ${project.name} » supprimé.`, { action: { label: 'Retrouver', run: () => setRestoring('deleted') } }) } catch (error) { fail('Le projet n’a pas pu être supprimé.', error) } finally { setBusy(false) }
+    try { await removeProject(project.id); toast(`« ${project.name} » supprimé.`, { action: { label: 'Retrouver', run: () => setRestoring('deleted') } }) } catch (error) { fail('Le projet n’a pas pu être supprimé.', error) } finally { setBusy(false) }
   }
   const drop = (event: DragEvent) => { event.preventDefault(); setOver(false); void importFiles(event.dataTransfer.files) }
   return (

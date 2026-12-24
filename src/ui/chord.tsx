@@ -5,10 +5,10 @@ import { onFrame } from '../audio/watch'
 import { isFavorite, openChord, sendToStudio, toggleFavorite } from '../app/actions'
 import { useStore } from '../app/store'
 import type { Example } from '../content/library'
-import { chordName, chordNotes, chordPitchClasses, chordType, type Chord } from '../theory/chords'
+import { chordName, chordNotes, chordPitchClasses, chordType, parseChord, type Chord } from '../theory/chords'
 import type { Fn } from '../theory/harmony'
 import type { Meter as TimeSignature } from '../theory/music'
-import { midiName, mod12, pitchClass, ROOTS } from '../theory/notes'
+import { midiName, mod12, pitchClass, ROOTS, SPELLINGS } from '../theory/notes'
 import { SCALES, scaleNotes, type Key } from '../theory/scales'
 import { METERS } from '../app/validate'
 import { Button, FnMark, Select } from './kit'
@@ -39,7 +39,7 @@ export function FavoriteButton({ chord }: { chord: Chord }) {
 /** Carte d'accord : un clic l'écoute, un double clic l'ouvre. */
 export function ChordCard({ chord, detail, fn, onPick, selected }: { chord: Chord; detail?: string; fn?: Fn; onPick?: () => void; selected?: boolean }) {
   return (
-    <button type="button" className={`card chord ${selected ? 'on' : ''}`} aria-pressed={onPick ? selected : undefined} data-tip={onPick ? undefined : 'Clic : écouter. Double clic : ouvrir la fiche.'}
+    <button type="button" className={`card chord ${selected ? 'on' : ''}`} aria-pressed={onPick ? selected : undefined} data-tip={onPick ? undefined : 'Clic : écouter. Double clic : ouvrir la fiche.'}
       onClick={() => { strike(closeKeys(chord)); onPick?.() }} onDoubleClick={() => { if (!onPick) openChord(chord) }}>
       <span className="row">{detail !== undefined && <span>{detail}</span>}{fn && <FnMark fn={fn} />}</span>
       <b>{chordName(chord)}</b>
@@ -76,6 +76,13 @@ export function MeterPicker({ value, onChange, hideLabel }: { value: TimeSignatu
   return <Select label="Mesure" hideLabel={hideLabel} tip="Nombre de temps par mesure. 4/4 est le plus courant." value={value.join('/')} options={all.map((meter) => [meter.join('/'), meter.join('/')] as const)} onChange={(text) => onChange(all.find((meter) => meter.join('/') === text)!)} />
 }
 
+/** Noms à écrire sur les touches d'un exemple : ceux de l'accord ou de la gamme, sinon ceux de la légende. */
+export function exampleMarks(example: Example, keys: number[], step = 0): Map<number, string> {
+  if (example.kind === 'scale') return scaleMarks(example.key, keys)
+  if (example.kind === 'chords') return chordMarks(parseChord(example.chords[step])!, keys)
+  return new Map(keys.map((midi) => { const names = SPELLINGS[mod12(midi)]; return [midi, names.find((name) => example.caption.includes(name)) ?? names[0]] }))
+}
+
 /** Exemple d'un article ou d'un cours, avec son clavier. */
 export function ExampleView({ id, example }: { id: string; example: Example }) {
   const notes = exampleNotes(example)
@@ -86,7 +93,7 @@ export function ExampleView({ id, example }: { id: string; example: Example }) {
   useEffect(() => onFrame((beat, playing) => { if (many && playing === id) setStep(Math.max(0, starts.findLastIndex((start) => start <= beat))) }))
   const shown = [...new Set((many ? notes.filter((note) => note.start === starts[step]) : notes).map((note) => note.midi))].sort((a, b) => a - b)
   const chords = example.kind === 'chords' ? example.chords : []
-  const marks = example.kind === 'scale' ? scaleMarks(example.key, shown) : new Map(shown.map((midi) => [midi, midiName(midi).replace(/-?\d+$/, '')]))
+  const marks = exampleMarks(example, shown, step)
   const [low, high] = rangeFor(notes.map((note) => note.midi), 2)
   return (
     <figure className="example">

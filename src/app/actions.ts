@@ -29,7 +29,7 @@ export type Draft = { name: string; key: Key; chords: Chord[]; blocks?: Block[];
 export function keepDraft({ name, key, chords, blocks, bpm, meter }: Draft, open: boolean) {
   addProgression({ name, key, chords: blocks ?? blocksFor(chords), ...(bpm && { bpm }), ...(meter && { meter }) })
   if (open) go('studio')
-  else toast(`« ${name} » est dans le projet « ${currentProject().name} ».`, { action: { label: 'Ouvrir', run: () => go('studio') } })
+  else toast(`« ${name} » est dans le projet « ${currentProject().name} ».`, { action: { label: 'Ouvrir', run: () => go('studio') } })
 }
 export function addChord(chord: Chord, placement?: Partial<Block>) {
   const block = newBlock(chord, placement ?? smoothPlacements([...currentProgression().chords.slice(-1), chord]).at(-1))
@@ -38,7 +38,7 @@ export function addChord(chord: Chord, placement?: Partial<Block>) {
 }
 export function sendToStudio(chord: Chord, placement?: Partial<Block>) {
   addChord(chord, placement)
-  toast(`${chordName(chord)} ajouté à « ${currentProgression().name} ».`, { action: { label: 'Ouvrir le Studio', run: () => go('studio') } })
+  toast(`${chordName(chord)} ajouté à « ${currentProgression().name} ».`, { action: { label: 'Ouvrir le Studio', run: () => go('studio') } })
 }
 
 export function openTarget(target: Target, title: string) {
@@ -98,7 +98,7 @@ export async function importFiles(files: Iterable<File>) {
         if (!project) throw new Error('Ce fichier n’est pas un projet Chord Explorer, ou il est abîmé.')
         const exists = get().projects.some((p) => p.id === project.id)
         addProject(exists ? { ...project, id: crypto.randomUUID(), name: `${project.name} (copie)` } : project)
-        toast(`Projet « ${project.name} » importé.`)
+        toast(`Projet « ${project.name} » importé.`)
       }
     } catch (error) {
       fail(`${file.name} : ${error instanceof Error ? error.message : 'lecture impossible.'}`, error)

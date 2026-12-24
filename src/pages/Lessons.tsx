@@ -105,7 +105,7 @@ export default function Lessons() {
   const done = LESSONS.filter((l) => lessons[l.id]).length
   return (
     <Scroll name="lessons" className="pad">
-      <header className="head"><h1>Cours</h1><p>{done ? `${done} cours terminé${done > 1 ? 's' : ''} sur ${LESSONS.length}` : 'Chaque cours dure quelques minutes : une explication, des sons, puis des exercices.'}</p></header>
+      <header className="head"><h1>Cours</h1><p>{done ? `${done} cours terminé${done > 1 ? 's' : ''} sur ${LESSONS.length}` : 'Chaque cours dure quelques minutes : une explication, des sons, puis des exercices.'}</p></header>
       {([1, 2, 3] as Level[]).map((level) => (
         <section key={level}><h2>{LEVELS[level]}</h2><div className="cards">{LESSONS.filter((l) => l.level === level).map((l) => {
           const passed = l.exercises.filter((_, i) => exercises[`${l.id}/${i}`]).length

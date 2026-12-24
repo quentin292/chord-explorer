@@ -247,7 +247,7 @@ export function search(text: string, projects: Project[] = [], kind: Kind | null
     const list = words(text).filter((word) => !STOP.has(word))
     const score = list.length ? list.reduce((sum, word) => sum + best(word, names), 0) / list.length : 0
     const hasChords = query.chords.length > 0 && query.chords.every((chord) => progression.chords.some((c) => c.root === chord.root && c.type === chord.type))
-    if (score > 0.6 || hasChords) results.push({ id: `project-${progression.id}`, kind: 'project', title: progression.name, detail: `Projet « ${project.name} »`, score: hasChords ? 90 : 82 * score, target: { page: 'studio', project: project.id, progression: progression.id } })
+    if (score > 0.6 || hasChords) results.push({ id: `project-${progression.id}`, kind: 'project', title: progression.name, detail: `Projet « ${project.name} »`, score: hasChords ? 90 : 82 * score, target: { page: 'studio', project: project.id, progression: progression.id } })
   }
   const question = QUESTION.test(normalize(text).trim())
   const unique = new Map<string, Result>()

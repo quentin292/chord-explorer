@@ -61,14 +61,14 @@ export function candidates(tonality: Key): Candidate[] {
   for (let degree = 0; degree < 7; degree++) for (const size of [3, 4] as const) add(degreeChord(key, degree, size), 'diatonic', 'Accord de la gamme.', key)
   if (minor) {
     const harmonic = { root: key.root, scale: 'harmonicMinor' }
-    for (const size of [3, 4] as const) add(degreeChord(harmonic, 4, size), 'diatonic', 'Dominante du mineur harmonique : elle contient la sensible.', harmonic)
-    add(degreeChord(harmonic, 6, 4), 'diatonic', 'Sensible du mineur harmonique : très tendu avant le I.', harmonic)
-    borrow('dorian', [3], 'Emprunt au mode dorien : la sixte majeure éclaire le mineur.')
-    borrow('phrygian', [1], 'Emprunt au mode phrygien : un demi-ton au-dessus du I.')
-    add({ root: key.root, type: 'maj' }, 'borrowed', 'Tierce picarde : fin lumineuse en majeur.', { root: key.root, scale: 'major' })
+    for (const size of [3, 4] as const) add(degreeChord(harmonic, 4, size), 'diatonic', 'Dominante du mineur harmonique : elle contient la sensible.', harmonic)
+    add(degreeChord(harmonic, 6, 4), 'diatonic', 'Sensible du mineur harmonique : très tendu avant le I.', harmonic)
+    borrow('dorian', [3], 'Emprunt au mode dorien : la sixte majeure éclaire le mineur.')
+    borrow('phrygian', [1], 'Emprunt au mode phrygien : un demi-ton au-dessus du I.')
+    add({ root: key.root, type: 'maj' }, 'borrowed', 'Tierce picarde : fin lumineuse en majeur.', { root: key.root, scale: 'major' })
   } else {
     borrow('minor', [3, 5, 6, 2, 1], `Emprunt à ${key.root} mineur, la tonalité de même tonique.`)
-    borrow('phrygian', [1], 'Emprunt au mode phrygien : un demi-ton au-dessus du I.')
+    borrow('phrygian', [1], 'Emprunt au mode phrygien : un demi-ton au-dessus du I.')
   }
   const targets = [1, 2, 3, 4, 5, 6].map((degree) => degreeChord(key, degree, 3)).filter((c): c is Chord => c?.type === 'maj' || c?.type === 'm')
   for (const target of targets) {
@@ -83,7 +83,7 @@ export function candidates(tonality: Key): Candidate[] {
   }
   for (const token of ['3', 'b6']) {
     const root = transpose(key.root, token)
-    add({ root, type: minor ? 'm' : 'maj' }, 'mediant', 'Médiante chromatique : même couleur que le I, à distance de tierce.', { root, scale: minor ? 'dorian' : 'lydian' })
+    add({ root, type: minor ? 'm' : 'maj' }, 'mediant', 'Médiante chromatique : même couleur que le I, à distance de tierce.', { root, scale: minor ? 'dorian' : 'lydian' })
   }
   return list
 }
@@ -137,7 +137,7 @@ export function substitutes(chord: Chord, tonality: Key): { root: string; type: 
   const list: { root: string; type: string; reason: string }[] = []
   if (isDominant(chord.type)) {
     const root = transpose(chord.root, 'b5')
-    list.push({ root: root.length > 2 ? SPELLINGS[pitchClass(root)][0] : root, type: '7', reason: 'Substitut tritonique : même triton, basse à un demi-ton de l’arrivée.' })
+    list.push({ root: root.length > 2 ? SPELLINGS[pitchClass(root)][0] : root, type: '7', reason: 'Substitut tritonique : même triton, basse à un demi-ton de l’arrivée.' })
     list.push({ root: transpose(chord.root, '3'), type: 'dim7', reason: 'Dominante b9 sans fondamentale.' })
     list.push({ root: chord.root, type: '7sus4', reason: 'Version adoucie, sans triton.' })
   }

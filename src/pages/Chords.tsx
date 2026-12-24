@@ -99,7 +99,7 @@ export default function Chords() {
         )}
       </div>
       <Scroll name="chord-side" className="side">
-        <div className="row"><Button tone="primary" onClick={() => sendToStudio(chord, { octave: chord.octave, inversion: chord.inversion, voicing: chord.voicing })} tip={`Ajoute l’accord à la fin de « ${currentProgression().name} ».`}><Plus />Studio</Button><FavoriteButton chord={chord} /><Button icon tone="quiet" on={inCompare} tip={inCompare ? 'Retirer de la comparaison' : 'Ajouter à la comparaison'} onClick={toggleCompare}><GitCompareArrows /></Button></div>
+        <div className="row"><Button tone="primary" onClick={() => sendToStudio(chord, { octave: chord.octave, inversion: chord.inversion, voicing: chord.voicing })} tip={`Ajoute l’accord à la fin de « ${currentProgression().name} ».`}><Plus />Studio</Button><FavoriteButton chord={chord} /><Button icon tone="quiet" on={inCompare} tip={inCompare ? 'Retirer de la comparaison' : 'Ajouter à la comparaison'} onClick={toggleCompare}><GitCompareArrows /></Button></div>
         <h2>Position</h2>
         <Select label="Octave" value={chord.octave} options={[1, 2, 3, 4, 5, 6].map((o) => [o, String(o)] as const)} onChange={(octave) => place({ octave })} />
         <Select label="Renversement" tip="Note placée à la basse. Les notes de l’accord restent les mêmes." value={chord.inversion} options={Array.from({ length: inversionCount(chord, chord.voicing) }, (_, i) => [i, INVERSIONS[i]] as const)} onChange={(inversion) => place({ inversion })} />

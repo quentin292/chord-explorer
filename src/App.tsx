@@ -67,7 +67,7 @@ function TopBar() {
       <div className="trans">
         <Button icon tone="quiet" tip="Annuler" shortcut="undo" disabled={!canUndo} onClick={undo}><Undo2 /></Button>
         <Button icon tone="quiet" tip="Rétablir" shortcut="redo" disabled={!canRedo} onClick={redo}><Redo2 /></Button>
-        <Button icon tone="primary" className="play" tip={`${playing ? 'Arrêter' : 'Lire'} « ${p.name} »`} shortcut="play" onClick={() => toggleProgression()}>{playing ? <Square fill="currentColor" /> : <Play fill="currentColor" />}</Button>
+        <Button icon tone="primary" className="play" tip={`${playing ? 'Arrêter' : 'Lire'} « ${p.name} »`} shortcut="play" onClick={() => toggleProgression()}>{playing ? <Square fill="currentColor" /> : <Play fill="currentColor" />}</Button>
         <Button icon on={loop} tip="Lecture en boucle" shortcut="loop" onClick={() => set({ loop: !loop })}><Repeat /></Button>
         <NumberField label="Tempo" hideLabel unit="BPM" min={20} max={300} value={p.bpm} tip="Tempo, en battements par minute. Flèches haut et bas pour ajuster." onChange={(bpm) => editProgression({ bpm }, 'bpm')} />
         <div className="wide-only"><MeterPicker hideLabel value={p.meter} onChange={(meter) => editProgression({ meter })} /><KeyPicker label="" value={p.key} onChange={transposeWithToast} /></div>

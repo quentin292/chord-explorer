@@ -45,7 +45,7 @@ test('contenu exact de chaque accord et de chaque gamme', () => {
 })
 
 test('nom des touches', () => {
-  expect([midiName(60), midiName(60, 5), midiName(21), midiName(63), midiName(108)]).toEqual(['C4', 'C5', 'A0', 'D#4', 'C8'])
+  expect([60, 21, 63, 66, 71, 108].map((midi) => midiName(midi)).concat(midiName(60, 5))).toEqual(['C4', 'A0', 'D#4', 'F#4', 'B4', 'C8', 'C5'])
 })
 
 describe('accords', () => {

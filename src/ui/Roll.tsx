@@ -117,7 +117,7 @@ export function Roll({ notes, onChange, low, high, beats, bar, blocks, tonality,
         <Select label="Grille" tip="Les notes se calent sur cette durée." value={grid} options={GRIDS} onChange={setGrid} />
         <Button icon tip="Réduire" disabled={zoom <= 1} onClick={() => setZoom(zoom / 1.5)}><ZoomOut /></Button>
         <Button icon tip="Agrandir" disabled={zoom > 6} onClick={() => setZoom(zoom * 1.5)}><ZoomIn /></Button>
-        <span className="muted small grow">{note ? `${midiName(note.midi, middleC)}, ${String(Math.round(note.beats * 100) / 100).replace('.', ',')} temps` : 'Clique pour ajouter une note. Glisse-la pour la déplacer, tire son bord droit pour l’allonger. Clic droit : supprimer.'}</span>
+        <span className="muted small grow">{note ? `${midiName(note.midi, middleC)}, ${String(Math.round(note.beats * 100) / 100).replace('.', ',')} temps` : 'Clique pour ajouter une note. Glisse-la pour la déplacer, tire son bord droit pour l’allonger. Clic droit : supprimer.'}</span>
         {note && <Button icon tip="Supprimer la note (Suppr)" onClick={() => remove(selected!)}><Trash2 /></Button>}
       </div>
       <div className="roll" ref={box} tabIndex={0} aria-label="Éditeur de notes. Flèches : déplacer la note choisie. Maj et flèches : octave ou durée. Suppr : effacer." onKeyDown={key} onScroll={(e) => { const next = Math.floor(e.currentTarget.scrollLeft / 200) * 200; if (next !== left) setLeft(next) }}>

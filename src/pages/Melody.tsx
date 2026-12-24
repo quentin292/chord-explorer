@@ -38,12 +38,12 @@ export default function Melody() {
     toast('Passage refait.', { action: { label: 'Annuler', run: undo } })
   }
   const beats = Math.max(options.bars * bar, totalBeats(p.chords), Math.ceil(lastBeat(p.melody) / bar - 1e-6) * bar)
-  if (!p.chords.length) return <div className="empty tall"><h3>Il faut d’abord des accords</h3><p>La mélodie s’appuie sur les accords de « {p.name} », qui est encore vide.</p><div className="row"><Button tone="primary" onClick={() => go('studio')}>Aller au Studio</Button><Button onClick={() => go('moods')}>Partir d’une ambiance</Button></div></div>
+  if (!p.chords.length) return <div className="empty tall"><h3>Il faut d’abord des accords</h3><p>La mélodie s’appuie sur les accords de « {p.name} », qui est encore vide.</p><div className="row"><Button tone="primary" onClick={() => go('studio')}>Aller au Studio</Button><Button onClick={() => go('moods')}>Partir d’une ambiance</Button></div></div>
   const shown = ideas.for === p.id ? ideas : null
   return (
     <div className="split">
       <div className="work">
-        <div className="bar"><h1 className="small-title">Mélodie de « {p.name} »</h1><span className="muted grow">{keyName(p.key)}</span>
+        <div className="bar"><h1 className="small-title">Mélodie de « {p.name} »</h1><span className="muted grow">{keyName(p.key)}</span>
           {shown && <div className="segments" role="group" aria-label="Propositions">{shown.list.map((notes, i) => <button key={i} type="button" aria-pressed={i === shown.chosen} data-tip="Choisir cette proposition" onClick={() => { setIdeas({ ...shown, chosen: i }); editProgression({ melody: notes }) }}>Idée {i + 1}</button>)}</div>}
         </div>
         <Roll notes={p.melody} low={options.low} high={options.high} beats={beats} bar={bar} blocks={p.chords} tonality={p.key} range={range} onRange={setRange} onChange={(melody, merge) => editProgression({ melody }, merge)} />

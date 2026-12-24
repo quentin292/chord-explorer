@@ -9,6 +9,8 @@ import { roman } from '../src/theory/harmony'
 import { newBlock, newProgression, newProject } from '../src/theory/music'
 import { mod12, pitchClass, ROOTS } from '../src/theory/notes'
 import { getScale } from '../src/theory/scales'
+import { exampleMarks } from '../src/ui/chord'
+import { exampleNotes } from '../src/ui/music'
 
 const checkExample = (example: Example) => {
   if (example.kind === 'chords') for (const symbol of example.chords) expect([symbol, parseChord(symbol) !== null]).toEqual([symbol, true])
@@ -119,7 +121,7 @@ describe('recherche', () => {
     expect(similarity('basse', 'gamme')).toBe(0)
   })
   test('cours, intervalles, filtre et texte sans résultat', () => {
-    expect(search('cours sur les inversions')[0]).toMatchObject({ kind: 'lesson', title: 'Les inversions' })
+    expect(search('cours sur les inversions')[0]).toMatchObject({ kind: 'lesson', title: 'Les renversements' })
     expect(titles('quinte juste').join()).toContain('Quinte juste')
     expect(search('triton').length).toBeGreaterThan(0)
     expect(search('cadence', [], 'lesson').every((r) => r.kind === 'lesson')).toBe(true)
@@ -143,4 +145,22 @@ describe('recherche', () => {
     for (let i = 0; i < 20; i++) search('Accords mélancoliques avec une neuvième en C minor')
     expect((performance.now() - start) / 20).toBeLessThan(40)
   })
+})
+
+test('sur le clavier, chaque exemple écrit les mêmes noms que l’accord ou la gamme', () => {
+  const all = [...LESSONS.flatMap((lesson) => lesson.steps.map((step) => step.example)), ...ARTICLES.flatMap((article) => article.examples ?? [])].filter((e): e is Example => !!e)
+  expect(all.length).toBeGreaterThan(50)
+  for (const example of all) {
+    const notes = exampleNotes(example)
+    const starts = [...new Set(notes.map((note) => note.start))]
+    const steps = example.kind === 'chords' ? starts : [null]
+    steps.forEach((start, i) => {
+      const keys = notes.filter((note) => start === null || note.start === start).map((note) => note.midi)
+      for (const [midi, name] of exampleMarks(example, keys, i)) expect([example.caption, midi, name && pitchClass(name)]).toEqual([example.caption, midi, mod12(midi)])
+    })
+  }
+  const c7: Example = { kind: 'chords', chords: ['F', 'C7'], caption: '' }
+  expect([...exampleMarks(c7, [60, 64, 67, 70], 1).values()]).toEqual(['C', 'E', 'G', 'Bb'])
+  expect([...exampleMarks({ kind: 'notes', notes: [], caption: 'Triton : C et F#' }, [60, 66]).values()]).toEqual(['C', 'F#'])
+  expect([...exampleMarks({ kind: 'notes', notes: [], caption: 'Cm7 serré' }, [60, 63]).values()]).toEqual(['C', 'Eb'])
 })

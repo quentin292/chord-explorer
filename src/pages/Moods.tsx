@@ -62,7 +62,7 @@ export default function Moods() {
         <Slider label="Notes ajoutées" tip="Tensions : septièmes, neuvièmes et plus." min={0} max={1} step={0.05} value={options.tensions} show={`${Math.round(options.tensions * 100)} %`} onChange={(tensions) => change({ tensions })} />
         <Segments label="Changements d’accord" tip="Densité harmonique : à quelle vitesse les accords changent." value={options.density} options={[[0, 'Lents'], [1, 'Réguliers'], [2, 'Variés']]} onChange={(density) => change({ density })} />
         <Segments label="Largeur" tip="Richesse des voicings : écart entre la note grave et la note aiguë." value={options.richness} options={[[0, 'Serrée'], [1, 'Aérée'], [2, 'Large']]} onChange={(richness) => change({ richness })} />
-        <p className="muted small">Les propositions suivent des règles d’harmonie connues, avec une part de hasard. « Pourquoi ces accords » les explique.</p>
+        <p className="muted small">Les propositions suivent des règles d’harmonie connues, avec une part de hasard. « Pourquoi ces accords » les explique.</p>
       </Scroll>
     </div>
   )

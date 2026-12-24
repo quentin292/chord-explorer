@@ -79,7 +79,7 @@ export function ExportDialog() {
         <fieldset className="checks"><legend>Parties</legend>{available.map((part) => <label key={part}><input type="checkbox" checked={!off.includes(part)} onChange={(e) => setOff(e.target.checked ? off.filter((p) => p !== part) : [...off, part])} />{label[part]}</label>)}</fieldset>
         {parts.length > 1 && <Segments label="Fichiers" value={mode} options={[['one', 'Un seul, une piste par partie'], ['many', 'Un par partie']]} onChange={(exportMode) => setSettings({ exportMode })} />}
       </>}
-      <p className="note">Dans FL Studio : fais glisser le fichier sur le Channel Rack, ou utilise File, Import, MIDI file. Coche « Create one channel per track » pour garder les parties séparées.</p>
+      <p className="note">Dans FL Studio : fais glisser le fichier sur le Channel Rack, ou utilise File, Import, MIDI file. Coche « Create one channel per track » pour garder les parties séparées.</p>
       <footer><Button tone="quiet" onClick={close}>Annuler</Button><Button tone="primary" disabled={busy || (what === 'all' && !parts.length)} onClick={() => void run()}>{busy ? 'Enregistrement…' : 'Choisir l’emplacement'}</Button></footer>
     </Dialog>
   )

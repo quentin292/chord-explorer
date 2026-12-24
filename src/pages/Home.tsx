@@ -30,7 +30,7 @@ export default function Home() {
   const lesson = LESSONS.find((l) => !lessons[l.id])
   return (
     <Scroll name="home" className="pad">
-      <header className="head"><h1>{name ? `Bonjour ${name}` : 'Que veux-tu créer ?'}</h1></header>
+      <header className="head"><h1>{name ? `Bonjour ${name}` : 'Que veux-tu créer ?'}</h1></header>
       <div className="starts">{START.map(([page, title, text, Icon]) => <button key={page} type="button" className="card start" onClick={() => go(page)}><Icon /><b>{title}</b><span>{text}</span></button>)}</div>
       <div className="columns">
         <section>
@@ -46,7 +46,7 @@ export default function Home() {
         <section>
           <h2>Conseil du jour</h2>
           <p className="tip">{tip.text}</p>
-          <Button tone="quiet" onClick={() => go('library', { article: tip.article }, getArticle(tip.article)?.title)}>Lire « {getArticle(tip.article)?.title} »</Button>
+          <Button tone="quiet" onClick={() => go('library', { article: tip.article }, getArticle(tip.article)?.title)}>Lire « {getArticle(tip.article)?.title} »</Button>
           {lesson && <><h2>Prochain cours</h2><button type="button" className="line" onClick={() => go('lessons', { lesson: lesson.id }, lesson.title)}><b>{lesson.title}</b><span>{lesson.goal}</span></button></>}
         </section>
       </div>

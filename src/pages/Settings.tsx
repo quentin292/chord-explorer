@@ -28,7 +28,7 @@ function Palettes() {
           </button>
         ))}
       </div>
-      <p className="muted small">Change une couleur ci-dessous : ta version est gardée dans « La mienne ».</p>
+      <p className="muted small">Change une couleur ci-dessous : ta version est gardée dans « La mienne ».</p>
       <div className="swatches">{(Object.keys(COLOR_NAMES) as (keyof Colors)[]).map((name) => <label key={name}><input type="color" value={colors[name]} onChange={(e) => change(name, e.target.value)} />{COLOR_NAMES[name]}</label>)}</div>
       {weak && <p className="error">Le texte se détache peu du fond. Choisis un texte plus clair ou un fond plus sombre pour lire sans effort.</p>}
     </>
@@ -50,7 +50,7 @@ function Output() {
   return (
     <>
       <Select label="Sortie audio" value={device} options={[['', 'Celle de Windows'], ...(known ? [] : [[device, 'Sortie débranchée'] as const]), ...devices.map((d) => [d.deviceId, d.label || 'Sortie audio'] as const)]} onChange={(next) => setSettings({ device: next })} />
-      <Segments label="Latence" tip="Délai entre la touche et le son. Si tu entends des craquements, choisis « Stable »." value={latency} options={[['interactive', 'Rapide'], ['balanced', 'Équilibrée'], ['playback', 'Stable']]} onChange={(next) => setSettings({ latency: next })} />
+      <Segments label="Latence" tip="Délai entre la touche et le son. Si tu entends des craquements, choisis « Stable »." value={latency} options={[['interactive', 'Rapide'], ['balanced', 'Équilibrée'], ['playback', 'Stable']]} onChange={(next) => setSettings({ latency: next })} />
       <div className="row"><p className="muted small">{delay ? `Délai mesuré : environ ${delay} ms.` : 'Le délai s’affiche après le premier son.'}</p><Button onClick={() => { noteOn(60); setTimeout(() => noteOff(60), 700) }}>Tester le son</Button></div>
       <Slider label="Volume" min={0} max={1} step={0.01} value={sound.volume} show={`${Math.round(sound.volume * 100)} %`} onChange={(volume) => setSound({ volume })} />
       <Select label="Instrument" value={sound.instrument} options={INSTRUMENT_OPTIONS} onChange={(instrument) => setSound({ instrument, attack: null, release: null })} />
@@ -81,7 +81,7 @@ function Keys() {
     <div data-capture={target === null ? undefined : ''}>
       <Segments label="Disposition" value={layout ?? 'azerty'} options={[['azerty', 'AZERTY'], ['qwerty', 'QWERTY']]} onChange={(next) => setSettings({ layout: next })} />
       <Select label="Octave de départ" value={octave} options={[0, 1, 2, 3, 4, 5, 6, 7].map((o) => [o, String(o)] as const)} onChange={(next) => setSettings({ octave: next })} />
-      <p className="muted small" role="status">{target === null ? 'Pour changer une touche : clique sur une note du piano, puis appuie sur la touche de l’ordinateur.' : `Appuie sur la touche qui jouera ${midiName(base + target).replace(/\d+$/, '')}. Échap pour abandonner.`}</p>
+      <p className="muted small" role="status">{target === null ? 'Pour changer une touche : clique sur une note du piano, puis appuie sur la touche de l’ordinateur.' : `Appuie sur la touche qui jouera ${midiName(base + target).replace(/\d+$/, '')}. Échap pour abandonner.`}</p>
       <Piano low={base} high={base + 35} letters={letters} marks={target === null ? undefined : new Map([[base + target, '?']])} onPress={(midi) => setTarget(midi - base)} className="mid" />
       <div className="row">{target !== null && <Button onClick={() => { setSettings({ keymap: Object.fromEntries(Object.entries(keymap).filter(([, step]) => step !== target)) }); setTarget(null) }}>Libérer cette note</Button>}<Button tone="quiet" onClick={() => { setSettings({ keymap: DEFAULT_KEYMAP }); setTarget(null) }}><RotateCcw />Disposition de départ</Button></div>
     </div>
@@ -101,8 +101,8 @@ function Shortcuts() {
       const combo = comboOf(event)
       if (!combo || event.repeat) return
       const used = (Object.keys(SHORTCUTS) as ShortcutId[]).find((id) => id !== target && comboFor(custom, id) === combo)
-      if (!isUsableCombo(combo)) return setError('Ajoute Ctrl ou Alt : une lettre seule joue une note.')
-      if (used) return setError(`${showCombo(combo)} sert déjà à « ${SHORTCUTS[used].name} ».`)
+      if (!isUsableCombo(combo)) return setError('Ajoute Ctrl ou Alt : une lettre seule joue une note.')
+      if (used) return setError(`${showCombo(combo)} sert déjà à « ${SHORTCUTS[used].name} ».`)
       setSettings({ shortcuts: { ...custom, [target]: combo } })
       setTarget(null)
       setError('')
@@ -144,7 +144,7 @@ function Updates() {
 }
 
 const LICENCES: [string, string, string][] = [
-  ['Sons de piano : Salamander Grand Piano, par Alexander Holm', 'CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/'],
+  ['Sons de piano : Salamander Grand Piano, par Alexander Holm', 'CC BY 3.0', 'https://creativecommons.org/licenses/by/3.0/'],
   ['Police Archivo, par Omnibus-Type', 'SIL OFL 1.1', 'https://openfontlicense.org/'],
   ['Electron, React, Lucide, Tone.js Midi, electron-updater', 'MIT et ISC', 'https://github.com/electron/electron/blob/main/LICENSE'],
 ]
@@ -159,7 +159,7 @@ export default function Settings() {
   const chooseData = async () => {
     try { await flush(); if (await window.api.chooseDataDir()) { await load(); toast('Le nouveau dossier est utilisé.') } } catch (error) { fail('Tes projets n’ont pas pu être copiés dans ce dossier. Ils restent à leur place.', error) }
   }
-  const reset = async () => { if (await confirm({ title: 'Rétablir les réglages de départ ?', text: 'Couleurs, son, clavier, raccourcis et outils reviennent à leur état d’origine. Tes projets, tes favoris et tes cours ne changent pas.', action: 'Rétablir' })) { resetSettings(); toast('Réglages rétablis.') } }
+  const reset = async () => { if (await confirm({ title: 'Rétablir les réglages de départ ?', text: 'Couleurs, son, clavier, raccourcis et outils reviennent à leur état d’origine. Tes projets, tes favoris et tes cours ne changent pas.', action: 'Rétablir' })) { resetSettings(); toast('Réglages rétablis.') } }
   return (
     <Scroll name="settings" className="pad settings">
       <header className="head"><h1>Réglages</h1></header>
@@ -178,12 +178,12 @@ export default function Settings() {
       <Part title="Raccourcis"><Shortcuts /></Part>
       <Part title="Export">
         <Segments label="Par défaut" value={exportMode} options={[['one', 'Un fichier, une piste par partie'], ['many', 'Un fichier par partie']]} onChange={(next) => setSettings({ exportMode: next })} />
-        <div className="row"><p className="muted small path">{exportDir || 'Dossier Documents'}</p><Button onClick={() => void chooseExport()}>Changer de dossier</Button></div>
+        <div className="row between"><p className="muted small path">{exportDir || 'Dossier Documents'}</p><Button onClick={() => void chooseExport()}>Changer de dossier</Button></div>
       </Part>
       <Part title="Projets">
         <p className="muted small path">{dataDir}</p>
         <div className="row"><Button onClick={() => void window.api.openFolder('data').catch((error) => fail('Impossible d’ouvrir ce dossier.', error))}>Ouvrir le dossier</Button><Button onClick={() => void chooseData()}>Changer de dossier</Button></div>
-        <p className="muted small">Une copie de sauvegarde est faite chaque jour. Les sept dernières sont gardées dans « sauvegardes ». Si tu changes de dossier, l’ancien reste en place.</p>
+        <p className="muted small">Une copie de sauvegarde est faite chaque jour. Les sept dernières sont gardées dans « sauvegardes ». Si tu changes de dossier, l’ancien reste en place.</p>
       </Part>
       <Part title="Mises à jour"><Updates /></Part>
       <Part title="À propos">

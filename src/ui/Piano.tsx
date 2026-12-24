@@ -48,7 +48,9 @@ export const Piano = memo(function Piano({ low, high, marks, letters, onPress, c
     noteOff(midi)
   }
   const unit = 100 / whites.length
-  const face = (midi: number) => ({ 'data-midi': midi, className: `${lit.has(midi) ? 'lit' : ''} ${marks?.has(midi) ? 'mark' : ''}` })
+  // Un petit clavier d'exemple ne montre que ses notes, pas celles d'un autre exemple qui sonne encore.
+  const own = (midi: number) => !className.includes('mini') || marks?.has(midi) || [...pointers.current.values()].includes(midi)
+  const face = (midi: number) => ({ 'data-midi': midi, className: `${lit.has(midi) && own(midi) ? 'lit' : ''} ${marks?.has(midi) ? 'mark' : ''}` })
   return (
     <div ref={box} className={`piano ${className}`} role="group" aria-label="Clavier"
       onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); press(e) }}

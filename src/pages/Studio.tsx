@@ -155,7 +155,7 @@ function ChordEntry({ after }: { after: number }) {
     event.preventDefault()
     const symbols = text.trim().split(/[\s,|]+/).filter(Boolean)
     const unknown = symbols.find((symbol) => !parseChord(symbol[0].toUpperCase() + symbol.slice(1)))
-    if (unknown) return setError(`« ${unknown} » n’est pas reconnu. Exemples : Cm7, F#maj9, Bb7.`)
+    if (unknown) return setError(`« ${unknown} » n’est pas reconnu. Exemples : Cm7, F#maj9, Bb7.`)
     if (!symbols.length) return
     insert(symbols.map((symbol) => parseChord(symbol[0].toUpperCase() + symbol.slice(1))!), after)
     setText('')
@@ -236,10 +236,10 @@ export default function Studio() {
   const bars = Math.round((totalBeats(p.chords) / barBeats(p.meter)) * 100) / 100
   const rename = async () => { const name = await prompt('Renommer la progression', 'Nom', p.name); if (name) renameProgression(name) }
   const remove = async () => {
-    if (!(await confirm({ title: `Supprimer « ${p.name} » ?`, text: 'Les accords, la mélodie et la basse de cette progression seront retirés du projet. Tu pourras annuler juste après.', action: 'Supprimer', danger: true }))) return
+    if (!(await confirm({ title: `Supprimer « ${p.name} » ?`, text: 'Les accords, la mélodie et la basse de cette progression seront retirés du projet. Tu pourras annuler juste après.', action: 'Supprimer', danger: true }))) return
     editProject(project.id, (now) => ({ ...now, progressions: now.progressions.filter((other) => other.id !== p.id) }))
     openProgression(project.id)
-    toast(`« ${p.name} » supprimée.`, { action: { label: 'Annuler', run: undo } })
+    toast(`« ${p.name} » supprimée.`, { action: { label: 'Annuler', run: undo } })
   }
   return (
     <div className="split studio">

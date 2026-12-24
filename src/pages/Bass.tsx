@@ -22,12 +22,12 @@ export default function Bass() {
     setTool('bass', next)
     replacePart('bass', generateBass(p.chords, p.key, next.style, next.octave, next.passing), 'Basse réécrite.')
   }
-  if (!p.chords.length) return <div className="empty tall"><h3>Il faut d’abord des accords</h3><p>La basse suit les accords de « {p.name} », qui est encore vide.</p><div className="row"><Button tone="primary" onClick={() => go('studio')}>Aller au Studio</Button><Button onClick={() => go('moods')}>Partir d’une ambiance</Button></div></div>
+  if (!p.chords.length) return <div className="empty tall"><h3>Il faut d’abord des accords</h3><p>La basse suit les accords de « {p.name} », qui est encore vide.</p><div className="row"><Button tone="primary" onClick={() => go('studio')}>Aller au Studio</Button><Button onClick={() => go('moods')}>Partir d’une ambiance</Button></div></div>
   const low = 12 * (octave + 1)
   return (
     <div className="split">
       <div className="work">
-        <div className="bar"><h1 className="small-title">Basse de « {p.name} »</h1><span className="muted">{keyName(p.key)}</span></div>
+        <div className="bar"><h1 className="small-title">Basse de « {p.name} »</h1><span className="muted">{keyName(p.key)}</span></div>
         <Roll notes={p.bass} low={low} high={low + 16} beats={Math.max(totalBeats(p.chords), Math.ceil(lastBeat(p.bass) / bar - 1e-6) * bar)} bar={bar} blocks={p.chords} tonality={p.key} onChange={(bass, merge) => editProgression({ bass }, merge)} />
       </div>
       <Scroll name="bass-side" className="side">
