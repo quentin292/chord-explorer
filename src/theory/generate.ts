@@ -1,4 +1,4 @@
-import { CHORD_TYPES, chordType, smoothPlacement, voiceChord, voicingsFor, type Chord, type MoodId, type VoicingId } from './chords'
+import { CHORD_TYPES, chordType, smoothPlacement, voiceChord, voicingsFor, type Chord, type ChordType, type MoodId, type VoicingId } from './chords'
 import { candidates, harmonicFunction, roman, transition, type Candidate, type Fn, type Kind } from './harmony'
 import { barBeats, newBlock, type Block, type Meter } from './music'
 import { createRandom, mod12, pitchClass, weightedPick } from './notes'
@@ -47,9 +47,9 @@ export type GenerateOptions = {
   complexity: number
   /** 0 : un accord pour deux mesures. 1 : un par mesure. 2 : rythme varié. */
   density: number
-  /** 0 à 1 : nombre de notes ajoutées à la triade. */
-  tensions: number
-  /** 0 : serré. 1 : aéré. 2 : large, avec basse. */
+  /** Nombre de notes de chaque accord, de 3 à 6. */
+  notes: number
+  /** 0 : serré. 1 : aéré. 2 : large, avec la fondamentale doublée à la basse. */
   richness: number
   meter: Meter
 }
@@ -60,31 +60,34 @@ const KIND_RULE: Record<Kind, string> = {
   diatonic: '', borrowed: 'emprunt au mode parallèle', secondary: 'dominante secondaire résolue', passing: 'diminué de passage résolu', tritone: 'substitution tritonique résolue', mediant: 'médiante chromatique',
 }
 
-/** Ajoute septième, neuvième, etc. en restant dans la gamme d'origine de l'accord. */
-function enrich(chord: Candidate, size: number, complexity: number, mood: MoodId, random: () => number): Chord {
+/** Versions de cet accord qui ont le nombre de notes voulu, en restant dans sa gamme d'origine. */
+function typesFor(chord: Candidate, { notes, complexity }: GenerateOptions): ChordType[] {
   const triad = chordType(chord.type).formula.slice(0, 3)
-  const options = CHORD_TYPES.filter(({ id, formula, difficulty, family }) =>
-    triad.every((token, i) => formula[i] === token) &&
+  const fit = CHORD_TYPES.filter(({ id, formula, family }) =>
+    formula.length === notes && triad.every((token, i) => formula[i] === token) &&
     !(formula.includes('3') && formula.includes('11')) && !['mb6', 'dimmaj7'].includes(id) &&
-    difficulty <= complexity + 2 && (family !== 'Dominantes altérées' || complexity >= 3 || chord.kind === 'secondary') &&
+    (family !== 'Dominantes altérées' || complexity >= 3 || chord.kind === 'secondary') &&
     fitsScale({ root: chord.root, type: id }, chord.source))
-  const wanted = Math.min(size, Math.max(3, ...options.map((t) => t.formula.length)))
-  const best = options.filter((t) => t.formula.length === wanted)
-  // Les accords qui doivent se résoudre gardent leur septième, sinon ils perdent leur rôle.
-  if (chord.target !== undefined && wanted < 4) return { root: chord.root, type: chord.type }
-  return best.length ? { root: chord.root, type: weightedPick(best, (t) => (t.moods.includes(mood) ? 3 : 1) / t.difficulty, random).id } : { root: chord.root, type: chord.type }
+  const simple = fit.filter((t) => t.difficulty <= complexity + 2)
+  return simple.length ? simple : fit
 }
 
 export function generateProgression(options: GenerateOptions, seed: number): Proposal {
   const random = createRandom(seed)
   const mood = getMood(options.mood)
-  const key: Key = { root: options.root, scale: options.scale ?? mood.scales[Math.floor(random() * mood.scales.length)] }
+  const isTonic = (c: Candidate) => pitchClass(c.root) === pitchClass(options.root) && c.kind === 'diatonic'
+  // Certaines gammes n'ont pas d'accord de six notes sur leur première note : l'ambiance en prend une autre.
+  const homes = (options.scale ? [options.scale] : mood.scales).map((scale): Key => ({ root: options.root, scale }))
+    .filter((key) => candidates(key).some((c) => isTonic(c) && typesFor(c, options).length))
+  if (!homes.length) throw new Error(`pas d'accord de ${options.notes} notes sur la tonique`)
+  const key = homes[Math.floor(random() * homes.length)]
   const pool = candidates(key).filter((c) => KIND_LEVEL[c.kind] <= options.complexity && (c.kind === 'diatonic' || mood.kinds[c.kind]) &&
     // Une seule version de chaque accord : l'enrichissement vient après.
-    (c.target !== undefined || chordType(c.type).formula.length === 3))
+    (c.target !== undefined || chordType(c.type).formula.length === 3) &&
+    // Un substitut tritonique sans septième n'a plus de triton : il ne remplace plus rien.
+    (c.kind !== 'tritone' || options.notes > 3) && typesFor(c, options).length)
   const weight = (c: Candidate) => (mood.degrees[mod12(pitchClass(c.root) - pitchClass(key.root))] ?? 1) *
     (c.kind === 'diatonic' ? 1 : 0.35 * mood.kinds[c.kind]!) * (c.kind === 'diatonic' && ['dim', 'aug'].includes(c.type) ? 0.25 : 1)
-  const isTonic = (c: Candidate) => pitchClass(c.root) === pitchClass(key.root) && c.kind === 'diatonic'
 
   const chosen: Candidate[] = [pool.find(isTonic)!]
   while (chosen.length < options.count) {
@@ -113,10 +116,10 @@ export function generateProgression(options: GenerateOptions, seed: number): Pro
   const blocks: Block[] = []
   let keys: number[] = []
   for (const candidate of chosen) {
-    let chord = enrich(candidate, Math.max(['jazz', 'chill'].includes(mood.id) ? 4 : 3, 3 + Math.round(options.tensions * 3 * (0.6 + 0.4 * random()))), options.complexity, mood.id, random)
+    let chord: Chord = { root: candidate.root, type: weightedPick(typesFor(candidate, options), (t) => (t.moods.includes(mood.id) ? 3 : 1) / t.difficulty, random).id }
     // Le premier accord pose la tonalité : on lui laisse sa tierce.
     if (blocks.length && candidate.kind === 'diatonic' && random() < mood.sus) {
-      const suspended = ['sus2', 'sus4', '7sus4', '9sus4'].filter((type) => chordType(type).formula.length <= 3 + Math.round(options.tensions * 2) && fitsScale({ root: candidate.root, type }, key))
+      const suspended = ['sus2', 'sus4', '7sus4', '9sus4', '13sus4'].filter((type) => chordType(type).formula.length === options.notes && fitsScale({ root: candidate.root, type }, key))
       if (suspended.length) chord = { root: candidate.root, type: suspended[Math.floor(random() * suspended.length)] }
     }
     const placement = smoothPlacement(keys, chord, voicing(chord.type), 4)
@@ -138,7 +141,7 @@ export function generateProgression(options: GenerateOptions, seed: number): Pro
 }
 
 /** Plusieurs propositions différentes. */
-export function generateMany(options: GenerateOptions, seed: number, amount = 4): Proposal[] {
+export function generateMany(options: GenerateOptions, seed: number, amount = 12): Proposal[] {
   const results: Proposal[] = []
   for (let i = 0; results.length < amount && i < amount * 12; i++) {
     const proposal = generateProgression(options, seed + i * 7919)

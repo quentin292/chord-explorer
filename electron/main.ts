@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Doc, FileToSave, Start } from './api.js'
-import { cleanName, createLog, freeName, readJson, writeSafely } from './files.js'
+import { cleanName, createLog, readJson, writeSafely } from './files.js'
 import { DB_NAME, open, type Store } from './store.js'
 import { createUpdates } from './updates.js'
 import { MIN, openingBounds, type WindowState } from './window.js'
@@ -178,23 +178,16 @@ else {
     handle('remove', (id: string) => { if (isId(id)) store.remove(id) })
     handle('versions', (id: string) => (isId(id) ? store.versions(id) : []))
     handle('deleted', () => store.deleted())
-    handle('export', (files: FileToSave[]) => {
-      if (!Array.isArray(files) || !files.length || !files.every((file) => typeof file.name === 'string' && file.data instanceof Uint8Array)) throw new Error('Export invalide')
+    handle('export', (file: FileToSave) => {
+      if (typeof file?.name !== 'string' || !(file.data instanceof Uint8Array)) throw new Error('Export invalide')
       const folder = existsSync(config.exportDir) ? config.exportDir : app.getPath('documents')
-      if (files.length === 1) {
-        const [{ name, data }] = files
-        const ext = name.split('.').pop()!
-        const target = dialog.showSaveDialogSync(window!, { title: 'Enregistrer', defaultPath: join(folder, cleanName(name)), filters: [{ name: ext === 'mid' ? 'Fichier MIDI' : 'Projet Chord Explorer', extensions: [ext] }] })
-        if (!target) return null
-        writeSafely(target, data)
-        lastExport = target
-        config.exportDir ||= dirname(target)
-        saveConfig()
-        return target
-      }
-      const target = pickFolder('Choisis le dossier des fichiers', folder)
+      const ext = file.name.split('.').pop()!
+      const target = dialog.showSaveDialogSync(window!, { title: 'Enregistrer', defaultPath: join(folder, cleanName(file.name)), filters: [{ name: ext === 'mid' ? 'Fichier MIDI' : 'Projet Chord Explorer', extensions: [ext] }] })
       if (!target) return null
-      for (const { name, data } of files) { lastExport = freeName(target, cleanName(name)); writeSafely(lastExport, data) }
+      writeSafely(target, file.data)
+      lastExport = target
+      config.exportDir ||= dirname(target)
+      saveConfig()
       return target
     })
     handle('choose-export-dir', () => {

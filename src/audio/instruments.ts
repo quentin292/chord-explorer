@@ -180,14 +180,11 @@ export const INSTRUMENTS: Record<InstrumentId, Instrument> = {
   },
 }
 
-export type Shape = { attack: number | null; release: number | null }
-
 /** Démarre une note. `velocity` va de 1 à 127. */
-export function startVoice(ctx: BaseAudioContext, out: AudioNode, id: InstrumentId, midi: number, velocity: number, when: number, shape: Shape): Voice {
+export function startVoice(ctx: BaseAudioContext, out: AudioNode, id: InstrumentId, midi: number, velocity: number, when: number): Voice {
   const instrument = INSTRUMENTS[id]
   const force = velocity / 127
-  const attack = shape.attack ?? instrument.attack
-  const release = shape.release ?? instrument.release
+  const { attack, release } = instrument
   const peak = instrument.gain * force ** 1.4
   const amp = gain(ctx, 0, out)
   amp.gain.setValueAtTime(0, when)

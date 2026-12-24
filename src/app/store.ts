@@ -13,7 +13,7 @@ export type State = {
   settings: Settings
   profile: Profile
   projects: Project[]
-  /** Accord ou note choisis dans le Studio. */
+  /** Accord choisi dans le Studio. */
   selected: string | null
   saving: 'saved' | 'pending' | 'error'
   loop: boolean
@@ -107,28 +107,24 @@ export function setProfile(patch: Partial<Profile>) { set({ profile: { ...state.
 
 /** Remet les réglages d'origine. Les projets, les favoris et la progression des cours ne changent pas. */
 export function resetSettings() {
-  const { page, current, recent } = state.settings
-  setSettings({ ...DEFAULT_SETTINGS, page, current, recent, layout: state.settings.layout })
+  const { page, current, layout } = state.settings
+  setSettings({ ...DEFAULT_SETTINGS, page, current, layout })
 }
 
 // ---- Navigation
 /** Va à une page, en réglant au passage les outils concernés. Le retour retrouve l'état d'avant. */
-export function go(page: Page, tools: Partial<Tools> = {}, title?: string) {
+export function go(page: Page, tools: Partial<Tools> = {}) {
   const { settings } = state
   const next = { ...settings.tools, ...tools }
   if (page === settings.page && Object.keys(tools).every((name) => JSON.stringify(next[name as keyof Tools]) === JSON.stringify(settings.tools[name as keyof Tools]))) return set({ dialog: null })
   set({ back: [...state.back, { page: settings.page, tools: settings.tools }].slice(-50), dialog: null, selected: page === settings.page ? state.selected : null })
   setSettings({ page, tools: next })
-  if (title) {
-    const history = [{ title, page, tools, at: Date.now() }, ...state.profile.history.filter((entry) => entry.title !== title)].slice(0, 40)
-    setProfile({ history })
-  }
 }
 export function goBack() {
   const previous = state.back.at(-1)
   if (!previous) return
   set({ back: state.back.slice(0, -1), selected: null })
-  setSettings({ page: previous.page, tools: { ...state.settings.tools, article: previous.tools.article, lesson: previous.tools.lesson, chord: previous.tools.chord, scale: previous.tools.scale } })
+  setSettings({ page: previous.page, tools: { ...state.settings.tools, article: previous.tools.article, lesson: previous.tools.lesson, chord: previous.tools.chord } })
 }
 
 // ---- Projets
@@ -185,16 +181,15 @@ export function openProgression(project: string, progression?: string) {
   if (!target) return
   const id = progression ?? target.progressions[0].id
   set({ selected: null })
-  setSettings({ current: { project, progression: id }, recent: [id, ...state.settings.recent.filter((entry) => entry !== id)].slice(0, 12) })
+  setSettings({ current: { project, progression: id } })
 }
-/** Ajoute une progression au projet ouvert et l'affiche. */
+/** Ajoute une progression au projet ouvert et l'affiche. Si celle qui est ouverte est encore vide, elle est remplie. */
 export function addProgression(options: Partial<Progression>) {
   const project = currentProject()
-  // La toute première progression, encore vide, est remplie au lieu de rester à côté.
-  const [only] = project.progressions
-  const blank = project.progressions.length === 1 && !only.chords.length && !only.melody.length && !only.bass.length && !only.notes
-  const progression = newProgression({ name: `Progression ${project.progressions.length + 1}`, bpm: currentProgression().bpm, ...options })
-  editProject(project.id, (p) => ({ ...p, progressions: blank ? [progression] : [...p.progressions, progression] }))
+  const open = currentProgression()
+  const blank = !open.chords.length && !open.melody.length && !open.bass.length && !open.notes
+  const progression = newProgression({ name: blank ? open.name : `Progression ${project.progressions.length + 1}`, bpm: open.bpm, ...options })
+  editProject(project.id, (p) => ({ ...p, progressions: blank ? p.progressions.map((other) => (other.id === open.id ? progression : other)) : [...p.progressions, progression] }))
   openProgression(project.id, progression.id)
 }
 export function addProject(project: Project, open = true) {

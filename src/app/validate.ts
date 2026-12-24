@@ -1,8 +1,9 @@
+import { INSTRUMENTS } from '../audio/instruments'
 import { CHORD_TYPES, VOICINGS, type Chord } from '../theory/chords'
 import { newId, safeMeter, type Block, type Meter, type Note, type Progression, type Project } from '../theory/music'
 import { SCALES, type Key } from '../theory/scales'
 import { isColor } from './palettes'
-import { DEFAULT_PROFILE, DEFAULT_SETTINGS } from './defaults'
+import { DEFAULT_SETTINGS } from './defaults'
 import type { Profile, Settings } from './types'
 
 // Tout ce qui vient d'un fichier passe ici : un champ absent ou abîmé reprend une valeur sûre, au lieu de faire planter une page.
@@ -26,7 +27,8 @@ const notes = (value: unknown): Note[] => list(value).map(object).filter((n) => 
   .map((n) => ({ midi: Math.round(number(n.midi, 0, 127, 60)), start: n.start as number, beats: n.beats as number, velocity: Math.round(number(n.velocity, 1, 127, 90)) }))
 const blocks = (value: unknown): Block[] => list(value).filter(isChord).map((chord) => {
   const raw = object(chord)
-  return { ...chordOf(chord), id: id(raw.id), octave: Math.round(number(raw.octave, 0, 8, 4)), inversion: Math.round(number(raw.inversion, 0, 6, 0)), voicing: (Object.hasOwn(VOICINGS, String(raw.voicing)) ? raw.voicing : 'close') as Block['voicing'], beats: number(raw.beats, 0.25, 64, 4), velocity: Math.round(number(raw.velocity, 1, 127, 90)) }
+  const keys = [...new Set(list(raw.keys).filter((key): key is number => Number.isInteger(key) && (key as number) >= 0 && (key as number) < 128))].sort((a, b) => a - b)
+  return { ...chordOf(chord), id: id(raw.id), octave: Math.round(number(raw.octave, 0, 8, 4)), inversion: Math.round(number(raw.inversion, 0, 6, 0)), voicing: (Object.hasOwn(VOICINGS, String(raw.voicing)) ? raw.voicing : 'close') as Block['voicing'], beats: number(raw.beats, 0.25, 64, 4), velocity: Math.round(number(raw.velocity, 1, 127, 90)), ...(keys.length && { keys }) }
 })
 function progression(value: unknown): Progression {
   const raw = object(value)
@@ -56,18 +58,18 @@ export function parseSettings(value: unknown): Settings {
   const raw = object(value)
   const settings = merge(DEFAULT_SETTINGS, raw)
   const { tools } = settings
+  // Le logiciel s'ouvre toujours sur le Studio.
+  settings.page = 'studio'
   if (!isChord(tools.chord)) tools.chord = DEFAULT_SETTINGS.tools.chord
   if (!Object.hasOwn(VOICINGS, tools.chord.voicing)) tools.chord.voicing = 'close'
-  if (!SCALES.some((scale) => scale.id === tools.scale.scale) || !isRoot(tools.scale.root)) tools.scale = DEFAULT_SETTINGS.tools.scale
   if (tools.mood.scale && !SCALES.some((scale) => scale.id === tools.mood.scale)) tools.mood.scale = null
   if (!isRoot(tools.mood.root)) tools.mood.root = 'C'
-  tools.mood.meter = safeMeter(tools.mood.meter)
+  tools.mood.count = Math.round(number(tools.mood.count, 2, 16, 4))
+  tools.mood.notes = Math.round(number(tools.mood.notes, 3, 6, 4))
   tools.compare = tools.compare.filter(isChord).slice(0, 4)
-  tools.keyboard.show = tools.keyboard.show.filter((midi) => Number.isInteger(midi) && midi >= 0 && midi < 128)
-  settings.recent = settings.recent.filter((entry) => typeof entry === 'string')
   if (!Object.values(settings.custom).every(isColor)) settings.custom = DEFAULT_SETTINGS.custom
   settings.sound.volume = number(settings.sound.volume, 0, 1, 0.7)
-  settings.sound.velocity = number(settings.sound.velocity, 1, 127, 90)
+  if (!Object.hasOwn(INSTRUMENTS, settings.sound.instrument)) settings.sound.instrument = 'piano'
   settings.zoom = number(settings.zoom, 0.8, 1.5, 1)
   settings.octave = Math.round(number(settings.octave, 0, 7, 3))
   // Ces deux tables n'ont pas de forme fixe : chaque entrée est vérifiée.
@@ -81,11 +83,11 @@ export function parseProfile(value: unknown): Profile {
   const raw = object(value)
   const dates = (table: unknown) => Object.fromEntries(Object.entries(object(table)).filter(([, at]) => typeof at === 'number')) as Record<string, number>
   return {
-    name: text(raw.name, DEFAULT_PROFILE.name, 40),
     chords: list(raw.chords).filter(isChord).map(chordOf),
     progressions: list(raw.progressions).filter((entry): entry is string => typeof entry === 'string'),
     lessons: dates(raw.lessons),
     exercises: dates(raw.exercises),
-    history: list(raw.history).filter((entry): entry is Profile['history'][number] => typeof object(entry).title === 'string' && typeof object(entry).page === 'string' && typeof object(entry).at === 'number').slice(0, 40),
+    name: text(raw.name, ''),
+    history: list(raw.history),
   }
 }

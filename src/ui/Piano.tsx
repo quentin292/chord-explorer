@@ -13,6 +13,7 @@ type Props = {
   marks?: ReadonlyMap<number, string>
   /** Lettres du clavier d'ordinateur, par touche. */
   letters?: ReadonlyMap<number, string>
+  /** Un clic sur une touche. Glisser sur les autres les fait seulement sonner. */
   onPress?: (midi: number) => void
   className?: string
 }
@@ -25,7 +26,7 @@ export const Piano = memo(function Piano({ low, high, marks, letters, onPress, c
   // Le clavier commence et finit toujours par une touche blanche.
   const [from, to] = [isBlack(low) ? low - 1 : low, isBlack(high) ? high + 1 : high]
   const whites = useMemo(() => Array.from({ length: to - from + 1 }, (_, i) => from + i).filter((midi) => !isBlack(midi)), [from, to])
-  useEffect(() => { const held = pointers.current; return () => held.forEach(noteOff) }, [])
+  useEffect(() => { const held = pointers.current; return () => held.forEach((midi) => noteOff(midi)) }, [])
 
   const at = (event: PointerEvent) => {
     const key = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-midi]')
@@ -39,7 +40,6 @@ export const Piano = memo(function Piano({ low, high, marks, letters, onPress, c
     if (midi === null) { pointers.current.delete(event.pointerId); return }
     pointers.current.set(event.pointerId, midi)
     noteOn(midi)
-    onPress?.(midi)
   }
   const release = (event: PointerEvent) => {
     const midi = pointers.current.get(event.pointerId)
@@ -53,7 +53,7 @@ export const Piano = memo(function Piano({ low, high, marks, letters, onPress, c
   const face = (midi: number) => ({ 'data-midi': midi, className: `${lit.has(midi) && own(midi) ? 'lit' : ''} ${marks?.has(midi) ? 'mark' : ''}` })
   return (
     <div ref={box} className={`piano ${className}`} role="group" aria-label="Clavier"
-      onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); press(e) }}
+      onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); press(e); const midi = at(e); if (midi !== null) onPress?.(midi) }}
       onPointerMove={(e) => { if (e.buttons & 1) press(e) }} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}>
       {whites.map((midi) => <i key={midi} {...face(midi)}>{marks?.get(midi) ? <span>{marks.get(midi)}</span> : mod12(midi) === 0 && <small>{midiName(midi, middleC)}</small>}{letters?.get(midi) && <kbd>{letters.get(midi)}</kbd>}</i>)}
       {whites.map((midi, i) => midi < to && isBlack(midi + 1) && (

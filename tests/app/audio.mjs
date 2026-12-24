@@ -18,7 +18,7 @@ const results = await page.evaluate(async () => {
   const rate = 48000
   const render = async (id, midi, velocity, seconds = 2.2, off = 1.4) => {
     const ctx = new OfflineAudioContext(2, rate * (seconds + 3), rate)
-    startVoice(ctx, ctx.destination, id, midi, velocity, 0.1, { attack: null, release: null }).release(0.1 + off)
+    startVoice(ctx, ctx.destination, id, midi, velocity, 0.1).release(0.1 + off)
     return ctx.startRendering()
   }
   // Les couches douce et forte se chargent à la première note qui en a besoin.

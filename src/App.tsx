@@ -1,42 +1,33 @@
 import { Component, lazy, Suspense, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
-import { ArrowLeft, AudioLines, AudioWaveform, BookOpen, CircleUser, CloudMoon, Download, FolderOpen, GraduationCap, House, KeyboardMusic, Layers, Music2, Play, Redo2, Repeat, Search, SlidersHorizontal, Square, TrendingUp, Undo2, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, AudioWaveform, BookOpen, Download, FolderOpen, GraduationCap, Layers, Play, Redo2, Repeat, Search, SlidersHorizontal, Square, Undo2, type LucideIcon } from 'lucide-react'
 import { onMidiState, midiState, selectMidiInput, startMidi } from './input/midi'
 import { attachComputerKeyboard, detectLayout } from './input/computer'
 import { onMidiMessage } from './input/live'
 import { configureOutput, configureSound, noteOff, noteOn } from './audio/engine'
+import { INSTRUMENTS, type InstrumentId } from './audio/instruments'
 import { applyColors, PALETTES } from './app/palettes'
 import { attachShortcuts } from './app/keys'
-import { transposeWithToast } from './app/transpose'
-import { editProgression, flushNow, get, go, goBack, redo, set, setSettings, undo, useProgression, useStore } from './app/store'
+import { editProgression, flushNow, get, go, goBack, redo, set, setSettings, setSound, undo, useProgression, useStore } from './app/store'
 import type { Page } from './app/types'
-import { Button, NumberField, Questions, Toasts, Tooltip } from './ui/kit'
-import { KeyPicker, MeterPicker } from './ui/chord'
+import { Button, NumberField, Questions, Select, Toasts, Tooltip } from './ui/kit'
 import { ExportDialog, SearchDialog } from './ui/dialogs'
 import { KeyboardDock } from './ui/Dock'
-import { toggleProgression, usePlayedKeys, usePlaying } from './ui/music'
+import { silence, toggleProgression, usePlayedKeys, usePlaying } from './ui/music'
 
 const loaders = {
-  home: () => import('./pages/Home'),
-  chords: () => import('./pages/Chords'),
-  keyboard: () => import('./pages/Keyboard'),
   studio: () => import('./pages/Studio'),
-  moods: () => import('./pages/Moods'),
-  scales: () => import('./pages/Scales'),
-  melody: () => import('./pages/Melody'),
-  bass: () => import('./pages/Bass'),
+  chords: () => import('./pages/Chords'),
   library: () => import('./pages/Library'),
   lessons: () => import('./pages/Lessons'),
   projects: () => import('./pages/Projects'),
   settings: () => import('./pages/Settings'),
-  profile: () => import('./pages/Profile'),
 } satisfies Record<Page, () => Promise<{ default: () => ReactNode }>>
 const PAGES = Object.fromEntries(Object.entries(loaders).map(([page, load]) => [page, lazy(load)])) as unknown as Record<Page, ReturnType<typeof lazy>>
 
-const NAV: ([Page, string, LucideIcon] | null)[] = [
-  ['home', 'Accueil', House], ['chords', 'Accords', Layers], ['keyboard', 'Clavier', KeyboardMusic], ['studio', 'Studio', AudioWaveform], ['moods', 'Ambiances', CloudMoon], ['scales', 'Gammes', TrendingUp], ['melody', 'Mélodie', Music2], ['bass', 'Basse', AudioLines],
-  null, ['library', 'Bibliothèque', BookOpen], ['lessons', 'Cours', GraduationCap],
-  null, ['projects', 'Projets', FolderOpen],
+const NAV: [Page, string, LucideIcon][] = [
+  ['studio', 'Studio', AudioWaveform], ['chords', 'Accords', Layers], ['library', 'Bibliothèque', BookOpen], ['lessons', 'Cours', GraduationCap], ['projects', 'Projets', FolderOpen],
 ]
+const INSTRUMENT_OPTIONS = (Object.keys(INSTRUMENTS) as InstrumentId[]).map((id) => [id, INSTRUMENTS[id].name] as const)
 
 /** Une page en panne n'emporte pas le reste du logiciel. */
 class Guard extends Component<{ page: Page; children: ReactNode }, { failed: Page | null }> {
@@ -56,45 +47,39 @@ function TopBar() {
   const canBack = useStore((s) => s.back.length > 0)
   const canUndo = useStore((s) => s.past.length > 0)
   const canRedo = useStore((s) => s.future.length > 0)
-  const page = useStore((s) => s.settings.page)
+  const { instrument } = useStore((s) => s.settings.sound)
   const saving = useStore((s) => s.saving)
   const playing = usePlaying() === 'progression'
   return (
     <header className="top">
       <div className="brand">Chord Explorer</div>
       <Button icon tone="quiet" tip="Page précédente" shortcut="back" disabled={!canBack} onClick={goBack}><ArrowLeft /></Button>
-      <button type="button" className="find" onClick={() => set({ dialog: 'search' })} data-tip="Rechercher partout" data-shortcut="search"><Search /><span>Accord, gamme, ambiance, cours</span></button>
+      <button type="button" className="find" onClick={() => set({ dialog: 'search' })} data-tip="Rechercher partout" data-shortcut="search"><Search /><span>Rechercher</span></button>
       <div className="trans">
         <Button icon tone="quiet" tip="Annuler" shortcut="undo" disabled={!canUndo} onClick={undo}><Undo2 /></Button>
         <Button icon tone="quiet" tip="Rétablir" shortcut="redo" disabled={!canRedo} onClick={redo}><Redo2 /></Button>
-        <Button icon tone="primary" className="play" tip={`${playing ? 'Arrêter' : 'Lire'} « ${p.name} »`} shortcut="play" onClick={() => toggleProgression()}>{playing ? <Square fill="currentColor" /> : <Play fill="currentColor" />}</Button>
+        <Button tone="primary" className="play" on={playing} tip={`Lire « ${p.name} »`} shortcut="play" onClick={() => toggleProgression()}><Play fill="currentColor" /><span>Lire</span></Button>
+        <Button tone="danger" className="stop" tip="Couper tous les sons" shortcut="silence" onClick={silence}><Square fill="currentColor" /><span>Stop</span></Button>
         <Button icon on={loop} tip="Lecture en boucle" shortcut="loop" onClick={() => set({ loop: !loop })}><Repeat /></Button>
+        <Select label="Instrument" hideLabel tip="Instrument" value={instrument} options={INSTRUMENT_OPTIONS} onChange={(next) => setSound({ instrument: next })} />
         <NumberField label="Tempo" hideLabel unit="BPM" min={20} max={300} value={p.bpm} tip="Tempo, en battements par minute. Flèches haut et bas pour ajuster." onChange={(bpm) => editProgression({ bpm }, 'bpm')} />
-        <div className="wide-only"><MeterPicker hideLabel value={p.meter} onChange={(meter) => editProgression({ meter })} /><KeyPicker label="" value={p.key} onChange={transposeWithToast} /></div>
-        <Button className="export" tip="Exporter la progression ouverte" shortcut="export" onClick={() => set({ dialog: 'export' })}><Download /><span>Exporter en MIDI</span></Button>
+        <Button className="export" tip="Exporter la suite ouverte" shortcut="export" onClick={() => set({ dialog: 'export' })}><Download /><span>Exporter en MIDI</span></Button>
       </div>
       <div className={`saving ${saving}`} role="status" data-tip={saving === 'error' ? 'L’enregistrement a échoué. Le logiciel réessaie tout seul.' : 'Tes projets s’enregistrent tout seuls.'}><i /><span>{{ saved: 'Enregistré', pending: 'Enregistrement…', error: 'Non enregistré' }[saving]}</span></div>
-      <Button icon tone="quiet" on={page === 'settings'} tip="Réglages" shortcut="settings" onClick={() => go('settings')}><SlidersHorizontal /></Button>
-      <Button icon tone="quiet" on={page === 'profile'} tip="Mon profil" onClick={() => go('profile')}><CircleUser /></Button>
     </header>
   )
 }
 
 function Nav() {
   const page = useStore((s) => s.settings.page)
-  const quick = useStore((s) => s.settings.quickKeys)
   const update = useStore((s) => s.update)
   const midi = useSyncExternalStore(onMidiState, midiState)
   return (
     <nav className="nav" aria-label="Pages">
-      {NAV.map((entry, i) => {
-        if (!entry) return <hr key={i} />
-        const [id, name, Icon] = entry
-        return <button key={id} type="button" aria-current={page === id ? 'page' : undefined} data-tip={name} onClick={() => go(id)}><Icon /><span>{name}</span></button>
-      })}
+      {NAV.map(([id, name, Icon]) => <button key={id} type="button" aria-label={name} aria-current={page === id ? 'page' : undefined} data-tip={name} onClick={() => go(id)}><Icon /><span>{name}</span></button>)}
       <div className="foot">
         {(update.status === 'available' || update.status === 'ready') && <button type="button" className="update" data-tip="Voir la mise à jour" onClick={() => go('settings')}><Download /><span>{update.status === 'ready' ? 'Prête à installer' : `Version ${update.version}`}</span></button>}
-        <button type="button" aria-pressed={quick} data-tip="Clavier rapide : jouer avec le clavier de l’ordinateur depuis toutes les pages." data-shortcut="quickKeys" onClick={() => setSettings({ quickKeys: !quick })}><KeyboardMusic /><span>Clavier rapide</span></button>
+        <button type="button" aria-label="Réglages" aria-current={page === 'settings' ? 'page' : undefined} data-tip="Réglages" data-shortcut="settings" onClick={() => go('settings')}><SlidersHorizontal /><span>Réglages</span></button>
         {midi.active && <p data-tip="Clavier MIDI connecté"><i className="dot T" /><span>{midi.inputs.find((input) => input.id === midi.active)?.name}</span></p>}
       </div>
     </nav>
@@ -102,7 +87,7 @@ function Nav() {
 }
 
 export function App() {
-  const { page, palette, custom, zoom, sound, latency, device, midi, quickKeys, autoUpdate } = useStore((s) => s.settings)
+  const { page, palette, custom, zoom, sound, latency, device, midi, autoUpdate } = useStore((s) => s.settings)
   const dialog = useStore((s) => s.dialog)
   usePlayedKeys()
   useEffect(() => applyColors(palette === 'custom' ? custom : (PALETTES[palette] ?? PALETTES.analog).colors), [palette, custom])
@@ -121,7 +106,7 @@ export function App() {
     if (!get().settings.layout) void detectLayout().then((layout) => setSettings({ layout }))
     const stopKeyboard = attachComputerKeyboard({
       // Une fenêtre ouverte ou un champ de texte passe avant le piano.
-      enabled: () => !document.querySelector('dialog[open], [data-capture]') && (get().settings.quickKeys || ['keyboard', 'chords', 'lessons'].includes(get().settings.page)),
+      enabled: () => !document.querySelector('dialog[open], [data-capture]') && ['chords', 'lessons'].includes(get().settings.page),
       keymap: () => get().settings.keymap,
       base: () => 12 * (get().settings.octave + 1),
       on: noteOn, off: noteOff,
@@ -146,13 +131,13 @@ export function App() {
     return () => { clearTimeout(first); clearInterval(often) }
   }, [autoUpdate])
 
-  const Current = PAGES[page] ?? PAGES.home
+  const Current = PAGES[page]
   return (
     <div className="app">
       <TopBar />
       <Nav />
       <main key={page} className={`page-${page}`}><Guard page={page}><Suspense fallback={<div className="empty tall"><p>Ouverture…</p></div>}><Current /></Suspense></Guard></main>
-      {(quickKeys || page === 'chords') && page !== 'keyboard' && <KeyboardDock />}
+      {page === 'chords' && <KeyboardDock />}
       {dialog === 'search' && <SearchDialog />}
       {dialog === 'export' && <ExportDialog />}
       <Questions />

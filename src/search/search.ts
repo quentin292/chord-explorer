@@ -15,12 +15,10 @@ export type Kind = 'chord' | 'scale' | 'progression' | 'mood' | 'article' | 'les
 export const KINDS: Record<Kind, string> = { chord: 'Accords', scale: 'Gammes', progression: 'Progressions', mood: 'Ambiances', article: 'Bibliothèque', lesson: 'Cours', interval: 'Intervalles', note: 'Notes', project: 'Projets' }
 export type Target =
   | { page: 'chords'; chord: Chord }
-  | { page: 'scales'; key: Key }
   | { page: 'studio'; draft: { name: string; key: Key; chords: Chord[] } }
-  | { page: 'moods'; mood: MoodId }
+  | { page: 'studio'; mood: MoodId }
   | { page: 'library'; article: string }
   | { page: 'lessons'; lesson: string }
-  | { page: 'keyboard'; show: number[] }
   | { page: 'studio'; project: string; progression: string }
 export type Result = { id: string; kind: Kind; title: string; detail: string; score: number; target: Target; sound?: number[] }
 
@@ -122,7 +120,7 @@ function chordResult(chord: Chord, score: number, detail = chordType(chord.type)
   return { id: `chord-${chord.root}-${chord.type}`, kind: 'chord', title: chordName(chord), detail: `${detail} : ${chordNotes(chord).join(' ')}`, score, target: { page: 'chords', chord }, sound: voiced(chord) }
 }
 function scaleResult(key: Key, score: number): Result {
-  return { id: `scale-${key.root}-${key.scale}`, kind: 'scale', title: `Gamme de ${keyName(key)}`, detail: `${scaleNotes(key).join(' ')}. ${getScale(key.scale).character}`, score, target: { page: 'scales', key }, sound: getScale(key.scale).formula.map((token) => 60 + pitchClass(key.root) + interval(token).semitones) }
+  return { id: `scale-${key.root}-${key.scale}`, kind: 'scale', title: `Gamme de ${keyName(key)}`, detail: `${scaleNotes(key).join(' ')}. ${getScale(key.scale).character}`, score, target: { page: 'library', article: 'scales' }, sound: getScale(key.scale).formula.map((token) => 60 + pitchClass(key.root) + interval(token).semitones) }
 }
 
 function chordResults({ chords, key, moods, interval: wanted, hint, words: list }: Query): Result[] {
@@ -203,7 +201,7 @@ function textDocs(): Doc[] {
   return docs ??= [
     ...ARTICLES.map((a): Doc => ({ id: `article-${a.id}`, kind: 'article', title: a.title, detail: a.summary, target: { page: 'library', article: a.id }, strong: words(a.title), weak: words(`${a.keywords} ${a.summary}`), body: new Set(words(a.body.join(' ')).map(stem)) })),
     ...LESSONS.map((l): Doc => ({ id: `lesson-${l.id}`, kind: 'lesson', title: l.title, detail: `${LEVELS[l.level]}. ${l.goal}`, target: { page: 'lessons', lesson: l.id }, strong: words(l.title), weak: words(l.goal), body: new Set(words(l.steps.map((s) => s.text).join(' ')).map(stem)) })),
-    ...MOODS.map((m): Doc => ({ id: `mood-${m.id}`, kind: 'mood', title: `Ambiance ${m.name.toLowerCase()}`, detail: m.principle, target: { page: 'moods', mood: m.id }, strong: words(`${m.name} ${MOOD_WORDS[m.id]}`), weak: [], body: new Set(words(m.principle).map(stem)) })),
+    ...MOODS.map((m): Doc => ({ id: `mood-${m.id}`, kind: 'mood', title: `Ambiance ${m.name.toLowerCase()}`, detail: m.principle, target: { page: 'studio', mood: m.id }, strong: words(`${m.name} ${MOOD_WORDS[m.id]}`), weak: [], body: new Set(words(m.principle).map(stem)) })),
     ...INTERVALS.map((token): Doc => {
       const { semitones } = interval(token)
       const name = tokenName(token)
@@ -212,7 +210,7 @@ function textDocs(): Doc[] {
     ...ROOTS.map((root): Doc => {
       const french = FRENCH[root[0]] + (root[1] === '#' ? ' dièse' : root[1] === 'b' ? ' bémol' : '')
       const midi = 60 + pitchClass(root)
-      return { id: `note-${root}`, kind: 'note', title: `Note ${root}`, detail: `En français : ${french}.`, target: { page: 'keyboard', show: [midi] }, strong: [...new Set([normalize(root), normalize(FRENCH[root[0]]) + root.slice(1), ...words(french)])], weak: [], body: new Set(), sound: [midi] }
+      return { id: `note-${root}`, kind: 'note', title: `Note ${root}`, detail: `En français : ${french}.`, target: { page: 'library', article: 'notes' }, strong: [...new Set([normalize(root), normalize(FRENCH[root[0]]) + root.slice(1), ...words(french)])], weak: [], body: new Set(), sound: [midi] }
     }),
   ]
 }

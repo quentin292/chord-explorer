@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { ARTICLES, getArticle, SOURCES, type Example } from '../src/content/library'
 import { LESSONS } from '../src/content/lessons'
 import { moveNote, PROGRESSIONS, progressionChords } from '../src/content/progressions'
-import { DAILY_TIPS, tipOfTheDay, tipsFor } from '../src/content/tips'
+import { tipsFor } from '../src/content/tips'
 import { search, similarity, understand } from '../src/search/search'
 import { CHORD_TYPES, chordName, chordNotes, parseChord } from '../src/theory/chords'
 import { roman } from '../src/theory/harmony'
@@ -49,8 +49,6 @@ describe('contenu', () => {
     expect(exercise.kind === 'play' && exercise.notes).toEqual(chordNotes(parseChord(symbol)!))
   })
   test('conseils : textes complets et articles existants, pour tous les accords', () => {
-    for (const tip of DAILY_TIPS) expect(getArticle(tip.article)).toBeDefined()
-    expect(tipOfTheDay(new Date(2026, 0, 1))).not.toBe(tipOfTheDay(new Date(2026, 0, 2)))
     for (const { id } of CHORD_TYPES) for (const root of ['C', 'F#', 'Eb']) for (const tip of tipsFor({ root, type: id }, { root: 'C', scale: 'minor' })) {
       expect(getArticle(tip.article)).toBeDefined()
       expect(tip.text).not.toMatch(/undefined|null| {2}/)

@@ -3,35 +3,6 @@ import { harmonicFunction } from '../theory/harmony'
 import { pitchClass, transpose } from '../theory/notes'
 import { fitsScale, keyName, scalePitchClasses, type Key } from '../theory/scales'
 
-/** Astuce du jour : une par jour, dans l'ordre. */
-export const DAILY_TIPS: { text: string; article: string }[] = [
-  { text: 'Une progression paraît fade ? Garde les accords et change seulement un renversement.', article: 'inversions' },
-  { text: 'Tiens une seule note dans l’aigu pendant que les accords changent dessous.', article: 'melody' },
-  { text: 'Dans le grave, joue seulement la fondamentale et la quinte. Garde les tierces pour l’aigu.', article: 'voicings' },
-  { text: 'Pour une fin ouverte, termine ta boucle sur IV plutôt que sur V.', article: 'cadences' },
-  { text: 'Après F majeur, essaie F mineur avant de revenir à C.', article: 'borrowed' },
-  { text: 'Une mélodie sur la pentatonique mineure tombe juste presque partout.', article: 'scales' },
-  { text: 'Retire la quinte d’un accord chargé : il s’éclaircit sans changer de couleur.', article: 'voicings' },
-  { text: 'Avant un accord mineur, place l’accord 7 situé une quinte plus haut.', article: 'secondary' },
-  { text: 'Fais bouger la basse vers le haut quand la mélodie descend.', article: 'voice-leading' },
-  { text: 'Remplace un accord majeur par sa version sus2 pour laisser l’ambiance en suspens.', article: 'suspended' },
-  { text: 'Deux accords suffisent pour un couplet. Garde le troisième pour le refrain.', article: 'composition' },
-  { text: 'Une note au-dessus de la phrase, une seule fois : c’est ton sommet.', article: 'melody' },
-  { text: 'Entre C et Dm, glisse un C#dim7 : la basse monte par demi-tons.', article: 'diminished' },
-  { text: 'Mets la même progression un ton plus bas : le caractère change avec le registre.', article: 'keys' },
-  { text: 'Joue la neuvième dans l’aigu, loin de la fondamentale.', article: 'extensions' },
-  { text: 'En mineur, emprunte V7 seulement à la fin de la phrase : l’effet sera plus fort.', article: 'minor' },
-  { text: 'Double la durée du dernier accord : la boucle respire.', article: 'harmonic-rhythm' },
-  { text: 'Un accord maj7 et l’accord mineur de sa tierce partagent trois notes : Cmaj7 et Em.', article: 'substitutions' },
-  { text: 'Pour une couleur lydienne, joue D majeur sur une basse de C.', article: 'modes' },
-  { text: 'Commence la mélodie juste après le premier temps : elle paraîtra plus légère.', article: 'melody' },
-  { text: 'Une basse qui descend pas à pas donne une direction à n’importe quels accords.', article: 'bass' },
-  { text: 'Remplace G7 par Db7 avant C : la basse descend d’un demi-ton.', article: 'substitutions' },
-  { text: 'Chante ta mélodie avant de l’écrire. Si tu la retiens, garde-la.', article: 'melody' },
-  { text: 'Ajoute une seule surprise par boucle de quatre accords.', article: 'progressions' },
-]
-export const tipOfTheDay = (date: Date) => DAILY_TIPS[Math.floor((date.getTime() - date.getTimezoneOffset() * 60000) / 86400000) % DAILY_TIPS.length]
-
 export type Tip = { text: string; article: string }
 
 /** Conseils liés à l'accord choisi et, s'il y en a une, à la tonalité du morceau. */

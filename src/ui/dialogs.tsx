@@ -1,8 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Play } from 'lucide-react'
-import { exportBlocks, exportProgression, openTarget } from '../app/actions'
-import { currentProgression, set, setSettings, setTool, useProgression, useStore } from '../app/store'
-import { PART_NAMES, partNotes, type ExportPart } from '../midi/file'
+import { exportBlocks, openTarget } from '../app/actions'
+import { set, setTool, useProgression, useStore } from '../app/store'
 import { KINDS, search, type Kind, type Result } from '../search/search'
 import { chordName } from '../theory/chords'
 import { Button, Dialog, Empty, Segments } from './kit'
@@ -26,7 +25,7 @@ export function SearchDialog() {
   const latest = useRef(saved)
   latest.current = { text, kind }
   useEffect(() => () => setTool('search', latest.current), [])
-  const open = (result: Result | undefined) => { if (!result) return; close(); openTarget(result.target, result.title) }
+  const open = (result: Result | undefined) => { if (!result) return; close(); openTarget(result.target) }
   const listen = (result: Result) => result.kind === 'scale' ? playNotes(result.id, result.sound!.map((midi, i) => ({ midi, start: i * 0.5, beats: 0.5, velocity: 90 }))) : strike(result.sound!)
   return (
     <Dialog title="Rechercher" wide onClose={close}>
@@ -54,33 +53,24 @@ export function SearchDialog() {
 }
 
 export function ExportDialog() {
-  const progression = useProgression()
-  const mode = useStore((s) => s.settings.exportMode)
+  const p = useProgression()
   const selected = useStore((s) => s.selected)
-  const block = progression.chords.find((b) => b.id === selected)
-  const available = (Object.keys(PART_NAMES) as ExportPart[]).filter((part) => partNotes(progression, part).length)
+  const block = p.chords.find((b) => b.id === selected)
   const [what, setWhat] = useState<'all' | 'chord'>('all')
-  const [off, setOff] = useState<ExportPart[]>([])
   const [busy, setBusy] = useState(false)
-  const parts = available.filter((part) => !off.includes(part))
-  const label = { chords: 'Accords', melody: 'Mélodie', bass: 'Basse' }
   const run = async () => {
     setBusy(true)
-    const done = what === 'chord' && block ? await exportBlocks(chordName(block), [block], progression.bpm, progression.meter) : await exportProgression(currentProgression(), parts, mode)
+    const done = what === 'chord' && block ? await exportBlocks(chordName(block), [block], p.bpm, p.meter) : await exportBlocks(p.name, p.chords, p.bpm, p.meter)
     setBusy(false)
     if (done) close()
   }
-  if (!available.length) return <Dialog title="Exporter en MIDI" onClose={close}><Empty title="Cette progression est vide">Ajoute des accords, une mélodie ou une basse, puis reviens ici.</Empty></Dialog>
+  if (!p.chords.length) return <Dialog title="Exporter en MIDI" onClose={close}><Empty title="Cette suite est vide">Ajoute des accords, puis reviens ici.</Empty></Dialog>
   return (
     <Dialog title="Exporter en MIDI" onClose={close}>
       <p>Un fichier MIDI contient les notes, pas le son. Ton logiciel de musique les joue avec ses instruments.</p>
-      {block && <Segments label="Contenu" value={what} options={[['all', progression.name], ['chord', `Accord ${chordName(block)}`]]} onChange={setWhat} />}
-      {what === 'all' && <>
-        <fieldset className="checks"><legend>Parties</legend>{available.map((part) => <label key={part}><input type="checkbox" checked={!off.includes(part)} onChange={(e) => setOff(e.target.checked ? off.filter((p) => p !== part) : [...off, part])} />{label[part]}</label>)}</fieldset>
-        {parts.length > 1 && <Segments label="Fichiers" value={mode} options={[['one', 'Un seul, une piste par partie'], ['many', 'Un par partie']]} onChange={(exportMode) => setSettings({ exportMode })} />}
-      </>}
-      <p className="note">Dans FL Studio : fais glisser le fichier sur le Channel Rack, ou utilise File, Import, MIDI file. Coche « Create one channel per track » pour garder les parties séparées.</p>
-      <footer><Button tone="quiet" onClick={close}>Annuler</Button><Button tone="primary" disabled={busy || (what === 'all' && !parts.length)} onClick={() => void run()}>{busy ? 'Enregistrement…' : 'Choisir l’emplacement'}</Button></footer>
+      {block && <Segments label="Contenu" value={what} options={[['all', p.name], ['chord', `Accord ${chordName(block)}`]]} onChange={setWhat} />}
+      <p className="note">Dans FL Studio : ouvre le Piano roll d’un instrument et glisse le fichier dedans, ou utilise File, Import, MIDI file.</p>
+      <footer><Button tone="quiet" onClick={close}>Annuler</Button><Button tone="primary" disabled={busy} onClick={() => void run()}>{busy ? 'Enregistrement…' : 'Choisir l’emplacement'}</Button></footer>
     </Dialog>
   )
 }

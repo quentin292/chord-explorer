@@ -21,7 +21,7 @@ export type Api = {
   /** Dernier état de chaque projet supprimé. */
   deleted(): Promise<(Version & { id: string })[]>
   /** Demande où enregistrer. Renvoie l'emplacement, ou null si l'utilisateur annule. */
-  exportFiles(files: FileToSave[]): Promise<string | null>
+  exportFile(file: FileToSave): Promise<string | null>
   chooseExportDir(): Promise<string | null>
   chooseDataDir(): Promise<string | null>
   openFolder(which: 'data' | 'logs' | 'export'): Promise<void>

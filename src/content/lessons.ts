@@ -237,7 +237,7 @@ export const LESSONS: Lesson[] = [
       { text: 'Compare. D’abord, tous les accords en position fondamentale : la main saute.', example: notes([60, 63, 67, 70, 68, 72, 75, 79], 'Cm7, puis Abmaj7 plus haut') },
       { text: 'Maintenant, garde C, Eb et G en place. Seul Bb descend sur Ab.', example: notes([60, 63, 67, 70, 60, 63, 67, 68], 'Une seule voix bouge') },
       { text: 'Les notes sensibles ont une direction. Dans G7, B monte à C et F descend à E.', example: notes([59, 62, 65, 67, 60, 64, 67], 'G7 vers C') },
-      { text: 'Dans le Studio, le bouton « Lisser » applique ce principe à toute la progression.' },
+      { text: 'Dans le Studio, ouvre « Réglages de la suite » : le bouton « Lisser » applique ce principe à toute la progression.' },
     ],
     exercises: [
       choice('De C (C E G) à Am, combien de notes doivent bouger ?', ['Une', 'Deux', 'Trois'], 0, 'C et E restent. G monte à A.'),

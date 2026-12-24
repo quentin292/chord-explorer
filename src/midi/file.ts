@@ -1,18 +1,12 @@
 import midiPackage from '@tonejs/midi'
-import { detectChords, inversionCount, voiceChord, voicingsFor, type Chord, type Placement } from '../theory/chords'
+import { detectChords, placementOf } from '../theory/chords'
 import { detectKey } from '../theory/harmony'
-import { barBeats, blocksToNotes, lastBeat, newBlock, newProgression, safeMeter, type Block, type Meter, type Note, type Progression } from '../theory/music'
+import { barBeats, lastBeat, newBlock, newProgression, safeMeter, type Block, type Meter, type Note, type Progression } from '../theory/music'
 import { mod12, pitchClass } from '../theory/notes'
 
 const { Midi } = midiPackage
 
 export type MidiTrack = { name: string; notes: Note[] }
-export type ExportPart = 'chords' | 'melody' | 'bass'
-export const PART_NAMES: Record<ExportPart, string> = { chords: 'Accords', melody: 'Melodie', bass: 'Basse' }
-
-export function partNotes(progression: Progression, part: ExportPart): Note[] {
-  return part === 'chords' ? blocksToNotes(progression.chords) : progression[part]
-}
 
 /** Fichier MIDI de type 1 : une piste et un canal par partie, comme FL Studio les attend. */
 export function writeMidi(tracks: MidiTrack[], bpm: number, meter: Meter, title: string): Uint8Array {
@@ -75,18 +69,6 @@ function polyphony(notes: Note[]): number {
   }))
 }
 
-/** Placement qui redonne le mieux les touches jouées. */
-function placementOf(chord: Chord, keys: number[], octave: number): Placement {
-  let best: Placement = { octave, inversion: 0, voicing: 'close' }
-  let bestCost = Infinity
-  for (const voicing of voicingsFor(chord.type)) for (let inversion = 0; inversion < inversionCount(chord, voicing); inversion++) for (let o = 1; o <= 7; o++) {
-    const candidate = voiceChord(chord, { octave: o, inversion, voicing })
-    const cost = candidate.filter((k) => !keys.includes(k)).length + keys.filter((k) => !candidate.includes(k)).length + Math.abs(candidate[0] - keys[0]) / 100
-    if (cost < bestCost) [best, bestCost] = [{ octave: o, inversion, voicing }, cost]
-  }
-  return best
-}
-
 /** Retrouve la suite d'accords d'un ensemble de notes. */
 export function analyseChords(notes: Note[], bar: number): Block[] {
   if (!notes.length) return []
@@ -127,14 +109,10 @@ export function analyseChords(notes: Note[], bar: number): Block[] {
   return blocks
 }
 
-/** Transforme un fichier MIDI en progression : accords reconnus, mélodie et basse séparées. `ignored` : les pistes sans place. */
+/** Transforme un fichier MIDI en suite d'accords. `ignored` : les pistes à une seule note à la fois (mélodie, basse), laissées de côté. */
 export function importMidi(data: Uint8Array, fileName: string): { progression: Progression; ignored: string[] } {
   const { bpm, meter, tracks } = readMidi(data)
   const poly = tracks.filter((track) => polyphony(track.notes) >= 1.8)
-  const mono = tracks.filter((track) => !poly.includes(track)).sort((a, b) => average(a.notes.map((n) => n.midi)) - average(b.notes.map((n) => n.midi)))
-  const isLow = (track: MidiTrack) => /bass/i.test(track.name) || average(track.notes.map((n) => n.midi)) < 52
-  const bass = mono.find(isLow)
-  const melody = mono.findLast((track) => track !== bass)
   const all = tracks.flatMap((track) => track.notes)
   const chords = analyseChords(poly.length ? poly.flatMap((track) => track.notes) : all, barBeats(meter))
 
@@ -148,8 +126,6 @@ export function importMidi(data: Uint8Array, fileName: string): { progression: P
     bpm: Math.min(300, Math.max(20, bpm)),
     meter,
     chords,
-    melody: melody?.notes ?? [],
-    bass: bass?.notes ?? [],
   })
-  return { progression, ignored: mono.filter((track) => track !== melody && track !== bass).map((track) => track.name || 'sans nom') }
+  return { progression, ignored: poly.length ? tracks.filter((track) => !poly.includes(track)).map((track) => track.name || 'sans nom') : [] }
 }

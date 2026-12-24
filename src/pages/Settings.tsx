@@ -7,7 +7,6 @@ import { fail, flush, load, resetSettings, set, setSettings, setSound, toast, us
 import { DEFAULT_KEYMAP, keyLabel } from '../input/computer'
 import { midiState, onMidiState } from '../input/midi'
 import { midiName } from '../theory/notes'
-import { INSTRUMENT_OPTIONS } from '../ui/controls'
 import { Button, confirm, Scroll, Segments, Select, Slider, Toggle } from '../ui/kit'
 import { Piano } from '../ui/Piano'
 import { openLink } from './Library'
@@ -53,7 +52,6 @@ function Output() {
       <Segments label="Latence" tip="Délai entre la touche et le son. Si tu entends des craquements, choisis « Stable »." value={latency} options={[['interactive', 'Rapide'], ['balanced', 'Équilibrée'], ['playback', 'Stable']]} onChange={(next) => setSettings({ latency: next })} />
       <div className="row"><p className="muted small">{delay ? `Délai mesuré : environ ${delay} ms.` : 'Le délai s’affiche après le premier son.'}</p><Button onClick={() => { noteOn(60); setTimeout(() => noteOff(60), 700) }}>Tester le son</Button></div>
       <Slider label="Volume" min={0} max={1} step={0.01} value={sound.volume} show={`${Math.round(sound.volume * 100)} %`} onChange={(volume) => setSound({ volume })} />
-      <Select label="Instrument" value={sound.instrument} options={INSTRUMENT_OPTIONS} onChange={(instrument) => setSound({ instrument, attack: null, release: null })} />
     </>
   )
 }
@@ -150,7 +148,7 @@ const LICENCES: [string, string, string][] = [
 ]
 
 export default function Settings() {
-  const { zoom, middleC, midi, exportMode } = useStore((s) => s.settings)
+  const { zoom, middleC, midi } = useStore((s) => s.settings)
   const { dataDir, exportDir } = useStore((s) => s.app)
   const app = useStore((s) => s.app)
   const devices = useSyncExternalStore(onMidiState, midiState)
@@ -177,7 +175,6 @@ export default function Settings() {
       <Part title="Clavier de l’ordinateur"><Keys /></Part>
       <Part title="Raccourcis"><Shortcuts /></Part>
       <Part title="Export">
-        <Segments label="Par défaut" value={exportMode} options={[['one', 'Un fichier, une piste par partie'], ['many', 'Un fichier par partie']]} onChange={(next) => setSettings({ exportMode: next })} />
         <div className="row between"><p className="muted small path">{exportDir || 'Dossier Documents'}</p><Button onClick={() => void chooseExport()}>Changer de dossier</Button></div>
       </Part>
       <Part title="Projets">

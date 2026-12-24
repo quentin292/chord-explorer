@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { chordName, parseChord } from '../src/theory/chords'
-import { analyseChords, importMidi, partNotes, readMidi, writeMidi } from '../src/midi/file'
-import { blocksToNotes, newBlock, newProgression, type Note } from '../src/theory/music'
-import { generateBass, generateMelody } from '../src/theory/melody'
+import { analyseChords, importMidi, readMidi, writeMidi } from '../src/midi/file'
+import { blocksToNotes, newBlock, type Note } from '../src/theory/music'
 
 /** Lecteur MIDI minimal, indépendant de la bibliothèque qui écrit le fichier. */
 function parse(bytes: Uint8Array) {
@@ -38,11 +37,10 @@ function parse(bytes: Uint8Array) {
 
 const chords = ['Cm7', 'Abmaj7', 'Ebmaj7', 'Bb7'].map((s, i) => newBlock(parseChord(s)!, { beats: i === 3 ? 2 : 4, velocity: 90, inversion: i }))
 const key = { root: 'C', scale: 'minor' }
-const progression = newProgression({
-  bpm: 92, chords, bass: generateBass(chords, key, 'eighths', 2, 'chromatic'),
-  melody: generateMelody({ key, blocks: chords, bar: 4, bars: 3, density: 0.6, complexity: 0.5, low: 67, high: 84 }, 5),
-})
-const parts = (['chords', 'melody', 'bass'] as const).map((part) => ({ name: part, notes: partNotes(progression, part) }))
+const line = (keys: number[], beats: number): Note[] => keys.map((midi, i) => ({ midi, start: i * beats, beats, velocity: 60 + i }))
+const melody = { name: 'melody', notes: line([72, 75, 74, 72, 67, 68, 70, 72, 75, 74, 72, 70, 68, 70], 1) }
+const bass = { name: 'bass', notes: line([36, 43, 44, 39, 39, 46, 46], 2) }
+const parts = [{ name: 'chords', notes: blocksToNotes(chords) }, melody, bass]
 
 describe('export MIDI', () => {
   const file = parse(writeMidi(parts, 92, [3, 4], 'Été à Paris'))
@@ -74,28 +72,15 @@ describe('export MIDI', () => {
 })
 
 describe('import MIDI', () => {
-  test('retrouve accords, placement, mélodie, basse, tonalité et tempo', () => {
+  test('retrouve accords, placement, tonalité et tempo ; la mélodie et la basse sont signalées', () => {
     const { progression: result, ignored } = importMidi(writeMidi(parts, 92, [4, 4], 'x'), 'Mon idée.mid')
-    expect(ignored).toEqual([])
+    expect(ignored).toEqual(['melody', 'bass'])
     expect(result.name).toBe('Mon idée')
     expect(result.chords.map(chordName)).toEqual(['Cm7', 'Abmaj7', 'Ebmaj7', 'Bb7'])
     expect(result.chords.map((b) => b.beats)).toEqual([4, 4, 4, 2])
     expect(blocksToNotes(result.chords)).toEqual(blocksToNotes(chords))
-    expect(result.melody).toEqual(progression.melody)
-    expect(result.bass).toEqual(progression.bass)
     expect(result.bpm).toBe(92)
     expect(result.key).toEqual(key)
-  })
-  test('sans piste d’accords, la mélodie et la basse restent', () => {
-    const [, melody, bass] = parts
-    const both = importMidi(writeMidi([melody, bass], 92, [4, 4], 'x'), 'x.mid').progression
-    expect([both.melody, both.bass]).toEqual([progression.melody, progression.bass])
-    const alone = importMidi(writeMidi([melody], 92, [4, 4], 'x'), 'x.mid').progression
-    expect([alone.melody, alone.bass]).toEqual([progression.melody, []])
-  })
-  test('une piste en trop est signalée', () => {
-    const second = { name: 'Contrechant', notes: progression.melody.map((note) => ({ ...note, midi: note.midi - 7 })) }
-    expect(importMidi(writeMidi([...parts, second], 92, [4, 4], 'x'), 'x.mid').ignored).toEqual(['Contrechant'])
   })
   test('mesure impossible : 4/4, sans tourner sans fin', () => {
     expect(readMidi(writeMidi(parts, 92, [0, 4], 'x')).meter).toEqual([4, 4])
@@ -108,7 +93,8 @@ describe('import MIDI', () => {
     const start = performance.now()
     importMidi(file, 'x.mid')
     expect(performance.now() - start).toBeLessThan(2500)
-  })
+  // Fabriquer ce gros fichier prend plusieurs secondes sur un portable sur batterie.
+  }, 20000)
   test('arpège : l’accord est reconnu mesure par mesure', () => {
     const arpeggio = [60, 63, 67, 70].map((midi, i) => ({ midi, start: i, beats: 1, velocity: 80 })).concat([56, 60, 63, 67].map((midi, i) => ({ midi, start: 4 + i, beats: 1, velocity: 80 })))
     expect(analyseChords(arpeggio, 4).map(chordName)).toEqual(['Cm7', 'Abmaj7'])

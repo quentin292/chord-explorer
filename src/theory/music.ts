@@ -1,9 +1,16 @@
-import { voiceChord, type Chord, type Placement } from './chords'
+import { chordName, detectChords, placementOf, voiceChord, type Chord, type Placement } from './chords'
+import { pitchClass } from './notes'
 import type { Key } from './scales'
 
 /** Une note. Le temps se compte en noires, la vélocité de 1 à 127. */
 export type Note = { midi: number; start: number; beats: number; velocity: number }
-export type Block = Chord & Placement & { id: string; beats: number; velocity: number }
+export type Block = Chord & Placement & {
+  id: string
+  beats: number
+  velocity: number
+  /** Touches choisies une par une, de la plus grave à la plus aiguë. Sans elles : celles de l'accord. */
+  keys?: number[]
+}
 export type Meter = [number, number]
 export type Progression = {
   id: string
@@ -12,6 +19,7 @@ export type Progression = {
   bpm: number
   meter: Meter
   chords: Block[]
+  /** Mélodie et basse des versions 1.0 : gardées dans le fichier, ni jouées ni exportées. */
   melody: Note[]
   bass: Note[]
   notes: string
@@ -41,6 +49,24 @@ export function newProject(name: string, progressions = [newProgression()]): Pro
   return { id: newId(), name, description: '', progressions, created: now, updated: now }
 }
 
+export const blockKeys = (block: Block) => block.keys ?? voiceChord(block, block)
+
+const named = (keys: number[]) => detectChords(keys).find((chord) => chord.exact)
+/** « Cm7* » : ses notes ont été changées, et aucun accord connu ne leur correspond. */
+export const blockName = (block: Block) => chordName(block) + (block.keys && !named(block.keys) ? '*' : '')
+
+/** Change les notes d'un accord une par une. Son nom suit, dès qu'un accord connu correspond. */
+export function withKeys(block: Block, notes: number[]): Block {
+  const keys = [...new Set(notes)].filter((midi) => midi >= 0 && midi < 128).sort((a, b) => a - b)
+  if (!keys.length) return block
+  const found = named(keys)
+  if (!found) return { ...block, keys }
+  const chord = { root: pitchClass(found.root) === pitchClass(block.root) ? block.root : found.root, type: found.type }
+  const next = { ...block, ...chord, ...placementOf(chord, keys, block.octave) }
+  // Revenu à une forme connue : les réglages de l'accord suffisent.
+  return { ...next, keys: voiceChord(next, next).join() === keys.join() ? undefined : keys }
+}
+
 /** Début de chaque accord, en noires. */
 export function blockStarts(blocks: { beats: number }[]): number[] {
   let start = 0
@@ -49,5 +75,5 @@ export function blockStarts(blocks: { beats: number }[]): number[] {
 
 export function blocksToNotes(blocks: Block[]): Note[] {
   const starts = blockStarts(blocks)
-  return blocks.flatMap((block, i) => voiceChord(block, block).map((midi) => ({ midi, start: starts[i], beats: block.beats, velocity: block.velocity })))
+  return blocks.flatMap((block, i) => blockKeys(block).map((midi) => ({ midi, start: starts[i], beats: block.beats, velocity: block.velocity })))
 }

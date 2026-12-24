@@ -14,7 +14,6 @@ const RUN: Record<ShortcutId, () => void> = {
   save: () => void flush().then((ok) => { if (ok) toast('Tout est enregistré.') }),
   export: () => set({ dialog: 'export' }),
   back: goBack,
-  quickKeys: () => setSettings({ quickKeys: !get().settings.quickKeys }),
   octaveUp: () => shiftOctave(1),
   octaveDown: () => shiftOctave(-1),
   silence,
@@ -22,7 +21,7 @@ const RUN: Record<ShortcutId, () => void> = {
   remove: removeSelected,
   settings: () => go('settings'),
 }
-const IN_FIELDS: ShortcutId[] = ['search', 'save', 'export', 'settings', 'quickKeys', 'silence', 'loop']
+const IN_FIELDS: ShortcutId[] = ['search', 'save', 'export', 'settings', 'silence', 'loop']
 
 export function attachShortcuts() {
   const keydown = (event: KeyboardEvent) => {

@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { open, type Store } from '../electron/store'
-import { importFiles } from '../src/app/actions'
+import { importFiles, openDraft } from '../src/app/actions'
 import { currentProgression, currentProject, editProgression, editProject, flush, get, load, openProgression, redo, undo } from '../src/app/store'
-import { newProgression, newProject, type Project } from '../src/theory/music'
+import { newBlock, newProgression, newProject, type Project } from '../src/theory/music'
 
 // L'état de l'interface, branché sur le vrai stockage.
 let dir: string
@@ -69,4 +69,32 @@ test('projet abîmé : la dernière version lisible s’ouvre, et on le dit', as
   // Rien n'est réécrit tant que le projet n'est pas modifié.
   await flush()
   expect(store.all().find((doc) => doc.id === a.id)?.json).toBe('{"name":')
+})
+
+test('une idée remplit la suite vide, puis s’ouvre à côté sans écraser celle d’avant', async () => {
+  const a = newProject('A')
+  put(a)
+  await load()
+  const idea = (root: string) => ({ name: `Idée ${root}`, key: { root, scale: 'major' }, chords: [newBlock({ root, type: 'maj' })] })
+  openDraft(idea('C'))
+  expect(currentProject().progressions.map((p) => p.name)).toEqual(['Idée C'])
+  openDraft(idea('D'))
+  expect(currentProject().progressions.map((p) => [p.name, p.chords.length])).toEqual([['Idée C', 1], ['Idée D', 1]])
+  expect(currentProgression().name).toBe('Idée D')
+  get().toasts.at(-1)!.action!.run()
+  expect(currentProgression().name).toBe('Idée C')
+})
+
+test('mélodie et basse d’un projet 1.0.0 : toujours dans le fichier après une modification', async () => {
+  const a = newProject('Ancien')
+  const notes = [{ midi: 60, start: 0, beats: 1, velocity: 90 }]
+  Object.assign(a.progressions[0], { melody: notes, bass: notes })
+  put(a)
+  await load()
+  editProgression({ bpm: 77 })
+  await flush()
+  expect(JSON.parse(store.all().find((doc) => doc.id === a.id)!.json).progressions[0]).toMatchObject({ bpm: 77, melody: notes, bass: notes })
+  // Une suite qui contient encore une mélodie n'est pas vide : une idée ne la remplace pas.
+  openDraft({ name: 'Idée', key: { root: 'C', scale: 'major' }, chords: [newBlock({ root: 'C', type: 'maj' })] })
+  expect(currentProject().progressions).toHaveLength(2)
 })

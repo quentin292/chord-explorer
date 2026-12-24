@@ -14,7 +14,7 @@ const nav = (page, name) => page.locator('.nav button', { hasText: name }).first
 const lit = (page) => page.evaluate(() => [...new Set([...document.querySelectorAll('.piano .lit')].map((key) => Number(key.dataset.midi)))].sort((a, b) => a - b))
 const until = async (what, check, ms = 6000) => { const end = Date.now() + ms; for (;;) { try { const value = await check(); if (value) return value } catch (error) { if (Date.now() > end) throw error } if (Date.now() > end) assert.fail(`attendu : ${what}`); await new Promise((r) => setTimeout(r, 40)) } }
 const add = async (page, text) => { await page.locator('.entry input').fill(text); await page.keyboard.press('Enter'); await page.locator('.entry input').blur() }
-const names = (page) => page.locator('.col b').allTextContents()
+const names = (page) => page.locator('.big[data-block] b').allTextContents()
 const clean = (errors) => assert.deepEqual(errors, [], 'erreurs dans la console')
 /** Écoute la sortie du logiciel : renvoie le niveau sonore réel. */
 const tap = async (page, more = '') => {
@@ -35,8 +35,8 @@ const parts = {
   async clavier() {
     const { app, page, errors } = await start(newData())
     await tap(page)
-    await nav(page, 'Clavier')
-    await page.locator('.piano.big').waitFor()
+    await nav(page, 'Accords')
+    await page.locator('.dock .piano').waitFor()
     // Touches physiques : A Z E en AZERTY sont KeyQ KeyW KeyE.
     for (const code of ['KeyQ', 'Digit3', 'KeyT', 'KeyU', 'KeyI', 'KeyO']) await page.keyboard.down(code)
     assert.deepEqual(await lit(page), [60, 63, 67, 71, 72, 74], 'six touches ensemble')
@@ -51,13 +51,12 @@ const parts = {
     await page.keyboard.press('PageDown')
     await until('le silence', async () => (await level(page)) < 0.002, 9000)
     for (const code of ['KeyQ', 'Digit3', 'KeyT']) await page.keyboard.down(code)
-    assert.equal(await page.locator('.glass h1').textContent(), 'Cm')
     // Fenêtre quittée en jouant : tout s'arrête.
     await page.evaluate(() => window.dispatchEvent(new Event('blur')))
     assert.deepEqual(await lit(page), [])
     for (const code of ['KeyQ', 'Digit3', 'KeyT']) await page.keyboard.up(code)
     // Souris : appuyer, glisser, relâcher.
-    const box = await page.locator('.piano.big [data-midi="60"]').boundingBox()
+    const box = await page.locator('.dock [data-midi="60"]').boundingBox()
     await page.mouse.move(box.x + box.width / 2, box.y + box.height - 20)
     await page.mouse.down()
     assert.deepEqual(await lit(page), [60])
@@ -65,15 +64,10 @@ const parts = {
     assert.deepEqual(await lit(page), [62])
     await page.mouse.up()
     assert.deepEqual(await lit(page), [])
-    // Mode clavier rapide, depuis une autre page.
+    // Au Studio, les lettres ne jouent pas : on y écrit des accords.
     await nav(page, 'Studio')
     await page.keyboard.down('KeyQ')
     assert.deepEqual(await lit(page), [])
-    await page.keyboard.up('KeyQ')
-    await page.keyboard.press('Control+p')
-    await page.locator('.dock').waitFor()
-    await page.keyboard.down('KeyQ')
-    assert.deepEqual(await lit(page), [60])
     await page.keyboard.up('KeyQ')
     await page.locator('.entry input').focus()
     await page.keyboard.type('qwe')
@@ -88,13 +82,13 @@ const parts = {
     await page.mouse.click(at.x + at.width / 2, at.y + at.height - 8)
     await page.getByText('Appuie sur la touche qui jouera C').waitFor()
     await page.keyboard.press('KeyA')
+    await nav(page, 'Accords')
     await page.keyboard.down('KeyA')
     assert.deepEqual(await lit(page), [48])
     await page.keyboard.up('KeyA')
     // Tous les instruments sonnent, sans recréer le moteur audio.
-    await nav(page, 'Clavier')
     for (const id of ['electric', 'rhodes', 'soft', 'analog', 'pad', 'pluck', 'piano']) {
-      await page.locator('.deck select').selectOption(id)
+      await page.getByLabel('Instrument').selectOption(id)
       await page.keyboard.down('KeyQ')
       await until(`le son de ${id}`, async () => (await level(page)) > 0.003)
       await page.keyboard.up('KeyQ')
@@ -113,22 +107,27 @@ const parts = {
       window.__midi = access
       window.__send = (name, ...data) => access.inputs.get(name).onmidimessage?.({ data: Uint8Array.from(data) })
       navigator.requestMIDIAccess = async () => access`)
-    await nav(page, 'Clavier')
-    await page.getByText('Akai est connecté').waitFor()
+    await nav(page, 'Accords')
+    await page.locator('.foot p', { hasText: 'Akai' }).waitFor()
     const send = (name, ...data) => page.evaluate(([n, d]) => window.__send(n, ...d), [name, data])
     await send('Akai', 0x90, 60, 100)
     await send('Akai', 0x90, 64, 40)
     assert.deepEqual(await lit(page), [60, 64])
-    await page.getByText('Vélocité reçue : 40').waitFor()
     await send('Akai', 0x90, 64, 0)
     assert.deepEqual(await lit(page), [60], 'vélocité zéro = relâcher')
+    await until('la note MIDI', async () => (await level(page)) > 0.005)
     await send('Akai', 0xb0, 64, 127)
-    await page.getByText('Pédales : maintien').waitFor()
     await send('Akai', 0x80, 60, 0)
     await page.waitForTimeout(500)
     assert.ok((await level(page)) > 0.002, 'la pédale tient le son')
     await send('Akai', 0xb0, 64, 0)
     await until('le silence après la pédale', async () => (await level(page)) < 0.002)
+    // Un accord cliqué s'arrête toujours, même pédale enfoncée.
+    await send('Akai', 0xb0, 64, 127)
+    await page.locator('.card.chord').first().click()
+    await until('l’accord cliqué', async () => (await level(page)) > 0.005)
+    await until('la fin de l’accord cliqué', async () => (await level(page)) < 0.002, 9000)
+    await send('Akai', 0xb0, 64, 0)
     // Souris et MIDI en même temps, puis débranchement en pleine note.
     await page.keyboard.down('KeyT')
     await send('Akai', 0x90, 72, 90)
@@ -137,8 +136,10 @@ const parts = {
     assert.deepEqual(await lit(page), [72], 'relâcher le clavier de l’ordinateur ne coupe pas la note MIDI')
     await page.evaluate(() => { window.__midi.inputs.get('Akai').state = 'disconnected'; window.__midi.onstatechange() })
     assert.deepEqual(await lit(page), [], 'débrancher coupe les notes')
-    await page.getByText('Arturia est connecté').waitFor()
-    await page.locator('.status select').selectOption('Arturia')
+    await page.locator('.foot p', { hasText: 'Arturia' }).waitFor()
+    await nav(page, 'Réglages')
+    await page.getByLabel('Appareil').selectOption('Arturia')
+    await nav(page, 'Accords')
     await page.evaluate(() => { window.__midi.inputs.get('Akai').state = 'connected'; window.__midi.onstatechange() })
     await send('Akai', 0x90, 60, 100)
     assert.deepEqual(await lit(page), [], 'seul l’appareil choisi joue')
@@ -153,114 +154,151 @@ const parts = {
     const data = newData()
     let { app, page, errors } = await start(data)
     await tap(page)
-    await nav(page, 'Studio')
+    const card = (i) => page.locator('.big[data-block]').nth(i)
+    const silent = (what, ms) => until(what, async () => (await level(page)) < 0.002, ms)
+    const four = ['Cm7', 'Abmaj7', 'Ebmaj7', 'Bb7']
     await add(page, 'zz9')
     await page.getByText('« zz9 » n’est pas reconnu').waitFor()
-    await add(page, 'Cm7 Abmaj7 Ebmaj7 Bb7')
-    assert.deepEqual(await names(page), ['Cm7', 'Abmaj7', 'Ebmaj7', 'Bb7'])
-    const col = (i) => page.locator('.col').nth(i)
-    const middle = async (i) => { const box = await col(i).boundingBox(); return [box.x + box.width / 2, box.y + 200, box] }
-    // Glisser le premier accord après le deuxième.
-    const [x0, y0] = await middle(0)
-    const [x1] = await middle(1)
-    await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move(x1 + 40, y0, { steps: 12 }); await page.mouse.up()
+    await add(page, four.join(' '))
+    assert.deepEqual(await names(page), four)
+    // Glisser le premier accord sur le deuxième.
+    const middle = async (i) => { const box = await card(i).boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2] }
+    const [from, to] = [await middle(0), await middle(1)]
+    await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 12 }); await page.mouse.up()
     assert.deepEqual(await names(page), ['Abmaj7', 'Cm7', 'Ebmaj7', 'Bb7'])
     await page.keyboard.press('Control+z')
-    assert.deepEqual(await names(page), ['Cm7', 'Abmaj7', 'Ebmaj7', 'Bb7'], 'un déplacement s’annule en une fois')
+    assert.deepEqual(await names(page), four, 'un déplacement s’annule en une fois')
     await page.keyboard.press('Control+y')
     assert.deepEqual(await names(page), ['Abmaj7', 'Cm7', 'Ebmaj7', 'Bb7'])
     await page.keyboard.press('Control+z')
-    // Tirer le bord droit : durée.
-    const [, , b0] = await middle(0)
-    await page.mouse.move(b0.x + b0.width - 1, y0); await page.mouse.down(); await page.mouse.move(b0.x + b0.width * 0.5, y0, { steps: 10 }); await page.mouse.up()
-    await col(0).click()
-    assert.equal(await page.locator('.side select').first().inputValue(), '2')
+    // Un clic choisit l'accord et le fait entendre : le son s'arrête tout seul.
+    await card(0).click()
+    await until('l’accord cliqué', async () => (await level(page)) > 0.005)
+    await silent('la fin de l’accord cliqué', 9000)
+    await page.getByLabel('Durée').selectOption('2')
     await page.keyboard.press('Control+d')
     assert.equal((await names(page)).length, 5)
     await page.keyboard.press('Delete')
     assert.equal((await names(page)).length, 4)
-    await col(2).click()
+    // Remplacer un accord entier : proposition, puis choix libre.
+    await card(3).click()
+    const offered = await page.locator('.choices .chips button').first().textContent()
+    await page.locator('.choices .chips button').first().click()
+    assert.equal((await names(page))[3], offered)
+    await page.getByText('Autre accord…').click()
+    await page.locator('dialog .chips button', { hasText: /^D$/ }).click()
+    await page.locator('dialog .card.chord', { hasText: 'Dm9' }).first().click()
+    await page.getByText('Remplacer par Dm9').click()
+    assert.equal((await names(page))[3], 'Dm9')
+    await page.getByText('Plus de réglages').click()
     await page.getByLabel('Renversement').selectOption({ index: 2 })
     await page.getByLabel('Voicing').selectOption({ label: 'Drop 2' })
+    // Note par note : au clavier du dessin, puis avec les boutons.
+    await card(0).click()
+    await page.getByText('Note par note').click()
+    const keys = () => page.locator('.note-edit b').allTextContents()
+    const press = async (midi) => { const box = await page.locator(`.piano.mid [data-midi="${midi}"]`).boundingBox(); await page.mouse.click(box.x + box.width / 2, box.y + box.height - 8) }
+    const cm7 = await keys()
+    assert.deepEqual(cm7, ['C4', 'Eb4', 'G4', 'Bb4'])
+    await press(74)
+    assert.deepEqual([(await names(page))[0], (await keys()).at(-1)], ['Cm9', 'D5'])
+    await press(74)
+    assert.equal((await names(page))[0], 'Cm7')
+    await page.getByRole('button', { name: 'Monter Eb4 d’un demi-ton' }).click()
+    assert.equal((await names(page))[0], 'C7')
+    await page.getByRole('button', { name: 'Retirer Bb4' }).click()
+    assert.deepEqual([(await names(page))[0], await keys()], ['C', ['C4', 'E4', 'G4']])
+    await press(62)
+    await press(61)
+    assert.equal((await names(page))[0], 'Cadd9*', 'aucun accord connu : le nom porte une étoile')
     await page.keyboard.press('Escape')
-    assert.equal(await page.locator('.col.on').count(), 0)
+    assert.equal(await page.locator('.big[aria-pressed=true]').count(), 0)
+    await page.getByText('Réglages de la suite').click()
     await page.getByLabel('Notes personnelles').fill('Couplet, voix douce')
     await page.getByLabel('Notes personnelles').blur()
-    // Lecture : le trait avance, les accords s'allument, le son sort.
+    const mine = await names(page)
+    // Lecture : les accords s'allument, le son sort et suit d'une page à l'autre. Stop coupe tout, écho compris.
+    await silent('le silence avant la lecture', 9000)
     await page.keyboard.press('Space')
     await until('du son', async () => (await level(page)) > 0.01)
-    const x = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('.playhead')).transform).e)
-    const before = await x()
-    await page.waitForTimeout(400)
-    assert.ok((await x()) > before, 'le trait de lecture avance')
-    assert.equal(await page.locator('.col.now').count(), 1)
-    await nav(page, 'Accueil')
+    assert.equal(await page.locator('.big.now').count(), 1)
+    await nav(page, 'Projets')
     await page.waitForTimeout(300)
     assert.ok((await level(page)) > 0.005, 'changer de page ne coupe pas la lecture')
-    await page.keyboard.press('Space')
-    await until('le silence après l’arrêt', async () => (await level(page)) < 0.002)
-    // Mélodie : proposer, éditer, refaire un passage.
-    await nav(page, 'Mélodie')
-    await page.getByText('Proposer trois mélodies').click()
-    const count = () => page.locator('.roll-notes i').count()
-    const made = await count()
-    assert.ok(made > 4)
-    const area = await page.locator('.roll-notes').boundingBox()
-    await page.mouse.click(area.x + area.width * 0.26, area.y + 6)
-    assert.equal(await count(), made + 1, 'un clic ajoute une note')
-    await page.keyboard.press('Control+z')
-    assert.equal(await count(), made)
-    // Place et hauteur, comptées depuis la première note : la grille peut changer de taille.
-    const starts = () => page.locator('.roll-notes i').evaluateAll((notes) => notes.map((n) => `${n.style.left} ${Math.round((parseFloat(n.style.top) - parseFloat(notes[0].style.top)) / (parseFloat(n.style.height) + 2))}`))
-    const first = await starts()
-    const ruler = await page.locator('.ruler').boundingBox()
-    await page.mouse.click(ruler.x + ruler.width * 0.9, ruler.y + 20)
-    await page.getByText('Refaire la mesure 4').click()
-    const bar = (await page.locator('.roll-notes').boundingBox()).width / 4
-    const early = (list) => list.filter((s) => parseFloat(s) < bar * 3 - 1).sort()
-    assert.deepEqual(early(await starts()), early(first), 'le reste de la mélodie ne bouge pas')
-    await nav(page, 'Basse')
-    await page.getByText('Walking bass').click()
-    assert.ok((await count()) > 6)
-    // Export : le vrai fichier, relu par un autre lecteur.
-    const out = join(data, 'sorties')
-    mkdirSync(out)
-    await app.evaluate(({ dialog }, path) => { dialog.showSaveDialogSync = () => path; dialog.showOpenDialogSync = () => [path.replace(/[^\\/]+$/, '')] }, join(out, 'essai.mid'))
-    await page.keyboard.press('Control+e')
-    await page.getByText('Choisir l’emplacement').click()
-    await page.getByText('Fichier enregistré.').waitFor()
-    const midi = new toneMidi.Midi(readFileSync(join(out, 'essai.mid')))
-    assert.deepEqual(midi.tracks.map((t) => t.name), ['Accords', 'Melodie', 'Basse'])
-    assert.equal(midi.tracks[0].notes.length, 16)
-    assert.equal(Math.round(midi.header.tempos[0].bpm), 90)
-    await page.keyboard.press('Control+e')
-    await page.getByText('Un par partie').click()
-    await page.getByText('Choisir l’emplacement').click()
-    await page.getByText('3 fichiers enregistrés.').waitFor()
-    assert.ok(existsSync(join(out, 'Progression 1 - Basse.mid')))
+    await page.locator('.stop').click()
+    await silent('le silence après Stop', 2500)
+    await page.waitForTimeout(1500)
+    assert.ok((await level(page)) < 0.002, 'rien ne repart après Stop')
+    await nav(page, 'Studio')
+    // Générer : ambiance, nombre d'accords, notes par accord. La suite d'avant reste dans la liste.
+    await page.locator('.moods button', { hasText: 'Jazz' }).click()
+    await page.getByLabel('Nombre d’accords').fill('6')
+    await page.getByRole('button', { name: '5', exact: true }).click()
+    assert.equal(await page.locator('.idea').count(), 12)
+    const ideas = () => page.locator('.idea').evaluateAll((all) => all.map((idea) => [...idea.querySelectorAll('.strip span')].map((chord) => chord.textContent).join(' ')))
+    const one = await ideas()
+    assert.ok(one.every((idea) => idea.split(' ').length === 6), 'six accords partout')
+    await page.getByText('Générer d’autres suites').click()
+    assert.notDeepEqual(await ideas(), one)
+    await page.locator('.idea').nth(2).getByText('Écouter').click()
+    await until('l’idée écoutée', async () => (await level(page)) > 0.01)
+    await page.locator('.stop').click()
+    await silent('le silence après Stop', 2500)
+    const chosen = (await ideas())[2]
+    await page.locator('.idea').nth(2).getByText('Utiliser').click()
+    assert.equal((await names(page)).join(' '), chosen)
+    await page.getByText('est gardée dans la liste.').waitFor()
+    await card(0).click()
+    await page.getByText('Note par note').click()
+    for (let i = 0; i < 6; i++) { await card(i).click(); assert.equal((await keys()).length, 5, 'cinq notes par accord') }
+    await page.getByText('Y revenir').click()
+    assert.deepEqual(await names(page), mine)
     // Taille de fenêtre, fermeture, réouverture : tout revient.
     const place = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds())
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ x: 60, y: 40, width: 1120, height: 660 }))
     const placed = await place()
-    await page.getByRole('button', { name: '3', exact: true }).click()
+    await page.getByRole('button', { name: '6', exact: true }).click()
     clean(errors)
-    await app.close();
+    await app.close()
+    // Le projet vient de la version 1.0.0 : il a aussi une mélodie et une basse.
+    const db = new DatabaseSync(join(data, 'chord-explorer.db'))
+    const saved = () => JSON.parse(db.prepare("SELECT json FROM docs WHERE kind = 'project'").get().json)
+    const old = saved()
+    const extra = [{ midi: 100, start: 0, beats: 64, velocity: 90 }]
+    old.progressions = old.progressions.map((p) => ({ ...p, melody: extra, bass: extra }))
+    db.prepare("UPDATE docs SET json = ? WHERE kind = 'project'").run(JSON.stringify(old));
     ({ app, page, errors } = await start(data))
     const again = await place()
     for (const side of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(again[side] - placed[side]) <= 2, `fenêtre rouverte au même endroit : ${JSON.stringify([placed, again])}`)
-    await page.getByText('Basse de « Progression 1 »').waitFor()
-    assert.equal(await page.locator('.segments button[aria-pressed=true]', { hasText: '3' }).count(), 1, 'réglage gardé, même changé juste avant de fermer')
-    await nav(page, 'Studio')
-    await page.locator('.col').first().waitFor()
-    assert.deepEqual(await names(page), ['Cm7', 'Abmaj7', 'Ebmaj7', 'Bb7'])
+    await page.locator('.big[data-block]').first().waitFor()
+    assert.deepEqual(await names(page), mine)
+    assert.equal(await page.locator('.wishes button[aria-pressed=true]').textContent(), '6', 'réglage gardé, même changé juste avant de fermer')
+    await page.getByText('Réglages de la suite').click()
     assert.equal(await page.getByLabel('Notes personnelles').inputValue(), 'Couplet, voix douce')
+    // Export : le vrai fichier, relu par un autre lecteur. Ni mélodie ni basse, mais elles restent dans le projet.
+    const out = join(data, 'sorties')
+    mkdirSync(out)
+    await app.evaluate(({ dialog }, path) => { dialog.showSaveDialogSync = () => path }, join(out, 'essai.mid'))
+    await page.keyboard.press('Control+e')
+    await page.getByText('Choisir l’emplacement').click()
+    await page.getByText('Fichier enregistré.').waitFor()
+    const midi = new toneMidi.Midi(readFileSync(join(out, 'essai.mid')))
+    assert.deepEqual(midi.tracks.map((track) => track.name), ['Accords'])
+    assert.deepEqual(midi.tracks[0].notes.filter((note) => note.time === 0).map((note) => note.midi).sort(), [60, 61, 62, 64, 67], 'les notes choisies une par une')
+    assert.equal(midi.tracks[0].notes.length, 18)
+    assert.equal(Math.round(midi.header.tempos[0].bpm), 90)
+    await until('la fenêtre d’export fermée', async () => !(await page.locator('dialog[open]').count()))
+    await add(page, 'G7')
+    await until('l’enregistrement', () => saved().progressions.some((p) => p.chords.length === 5))
+    assert.ok(saved().progressions.every((p) => p.melody.length === 1 && p.bass.length === 1), 'mélodie et basse toujours dans le projet')
+    db.close()
     // Le fichier exporté se réimporte.
     await nav(page, 'Projets')
     const file = readFileSync(join(out, 'essai.mid')).toString('base64')
     await page.locator('.drop').waitFor()
     await page.evaluate((base64) => { const transfer = new DataTransfer(); transfer.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], 'essai.mid')); transfer.items.add(new File(['pas du midi'], 'faux.mid')); document.querySelector('.drop').dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true })) }, file)
     await page.getByText('faux.mid : Ce fichier n’est pas un fichier MIDI valide.').waitFor()
-    assert.deepEqual(await names(page), ['Cm7', 'Abmaj7', 'Ebmaj7', 'Bb7'], 'accords reconnus à l’import')
+    assert.deepEqual((await names(page)).slice(1), mine.slice(1), 'accords reconnus à l’import')
     clean(errors)
     await app.close()
   },
@@ -320,7 +358,7 @@ const parts = {
     // Panne de l'interface : elle revient avec le travail et un message.
     const count = (await names(page)).length
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer())
-    await until('le message de reprise', () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(`document.body.innerText.includes('redémarré') && document.querySelectorAll('.col').length`)), 15000)
+    await until('le message de reprise', () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(`document.body.innerText.includes('redémarré') && document.querySelectorAll('.big[data-block]').length`)), 15000)
       .then((columns) => assert.equal(columns, count))
     await app.close()
 
@@ -380,23 +418,26 @@ const parts = {
     await page.getByText('Cette note ne fait pas partie').waitFor()
     await page.keyboard.press('KeyQ')
     await page.getByText('Juste.').waitFor()
-    await nav(page, 'Accueil')
     clean(errors)
     await app.close()
     await single;
     ({ app, page, errors } = await start(data))
-    await page.getByText('Que veux-tu créer ?').waitFor()
+    await page.getByRole('heading', { name: 'Ma suite d’accords' }).waitFor()
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(32, 48, 64)', 'palette gardée')
-    assert.equal(await page.locator('.card.chord b').first().textContent(), 'Fm9', 'favori gardé')
-    await page.getByLabel('Mon profil').click()
-    await page.getByText(/^1 sur \d+$/).waitFor()
+    const kept = async () => {
+      await nav(page, 'Accords')
+      await page.getByRole('switch', { name: 'Favoris' }).check()
+      assert.deepEqual(await page.locator('.cards .card.chord b').allTextContents(), ['Fm9'], 'favori gardé')
+      await nav(page, 'Cours')
+      await page.getByLabel('Réussi').or(page.getByText(/^1 sur \d+ exercices/)).first().waitFor()
+    }
+    await kept()
     // Rétablir les réglages garde favoris et cours.
     await page.keyboard.press('Control+,')
     await page.getByText('Rétablir les réglages de départ').click()
     await page.locator('dialog').getByText('Rétablir', { exact: true }).click()
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(27, 27, 26)')
-    await nav(page, 'Accueil')
-    assert.equal(await page.locator('.card.chord b').first().textContent(), 'Fm9')
+    await kept()
     // Sécurité : pas de Node dans la page, pas de fichier hors du logiciel, pas de site extérieur.
     assert.equal(await page.evaluate(() => typeof process + typeof require), 'undefinedundefined')
     assert.equal(await page.evaluate(() => fetch('app://bundle/..%2f..%2fpackage.json').then((r) => r.status, () => 'refus')), 403)
@@ -434,14 +475,14 @@ const parts = {
     await page.keyboard.press('Control+k')
     assert.equal(await page.locator('.search input').inputValue(), 'dorien')
     await page.keyboard.press('Escape')
-    await nav(page, 'Gammes')
+    await nav(page, 'Cours')
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].maximize())
     await until('la fenêtre agrandie', async () => (await view()).max)
     clean(errors)
     await app.close();
     ({ app, page, errors } = await start(data))
     assert.ok((await view()).max, 'état agrandi retenu')
-    await page.locator('.nav button[aria-current]', { hasText: 'Gammes' }).waitFor()
+    await page.locator('.nav button[aria-current]', { hasText: 'Studio' }).waitFor()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize())
     await until('la taille d’avant', async () => { const now = await view(); return !now.max && Math.abs(now.width - first.width) <= 4 && Math.abs(now.height - first.height) <= 4 })
     await nav(page, 'Accords')
@@ -473,11 +514,11 @@ const parts = {
     const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); return (await cdp.send('Runtime.getHeapUsage')).usedSize / 1e6 }
     const nodes = async () => (await cdp.send('Memory.getDOMCounters'))
     const use = async (rounds) => page.evaluate(async (n) => {
-      const pages = [...document.querySelectorAll('.nav button')].slice(0, 10), codes = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI']
+      const pages = [...document.querySelectorAll('.nav button')].slice(0, 5), codes = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI']
       for (let i = 0; i < n; i++) {
-        pages[i % 10].click()
+        pages[i % 5].click()
         await new Promise((r) => setTimeout(r, 25))
-        if (i % 10 !== 2) continue
+        if (i % 10 !== 1) continue
         for (let k = 0; k < 40; k++) { const code = codes[k % 8]; window.dispatchEvent(new KeyboardEvent('keydown', { code, key: 'x', bubbles: true })); await new Promise((r) => setTimeout(r, 8)); window.dispatchEvent(new KeyboardEvent('keyup', { code, key: 'x', bubbles: true })) }
       }
     }, rounds)
@@ -499,14 +540,23 @@ const parts = {
   async affichage() {
     const { app, page, errors } = await start(newData())
     await nav(page, 'Studio')
-    await add(page, 'Cm7 Abmaj7 Ebmaj7 Bb7 Fm9 G7')
+    await add(page, 'Cm7 Abmaj7 Ebmaj7 Bb7 Fm9 G7 C7sus4 Dbmaj7#11')
     const problems = []
     const check = async (label) => {
-      for (const id of ['Accueil', 'Accords', 'Clavier', 'Studio', 'Ambiances', 'Gammes', 'Mélodie', 'Basse', 'Bibliothèque', 'Cours', 'Projets', 'Réglages', 'Mon profil']) {
-        await page.locator(`.nav button[data-tip="${id}"], .top button[aria-label="${id}"]`).first().click()
+      for (const id of ['Accords', 'Bibliothèque', 'Cours', 'Projets', 'Réglages', 'Studio']) {
+        await page.locator(`.nav button[aria-label="${id}"]`).click()
         await page.waitForTimeout(130)
         problems.push(...(await page.evaluate(audit, `${label}, ${id}`)))
       }
+      // Le Studio, avec un accord ouvert dans chaque mode et tous les réglages dépliés.
+      await page.locator('.big[data-block]').nth(1).click()
+      for (const mode of ['Note par note', 'Accord entier']) {
+        await page.getByText(mode).click()
+        await page.evaluate(() => document.querySelectorAll('.studio details').forEach((e) => { e.open = true }))
+        await page.waitForTimeout(130)
+        problems.push(...(await page.evaluate(audit, `${label}, ${mode}`)))
+      }
+      await page.keyboard.press('Escape')
     }
     for (const [w, h] of [[1040, 620], [1380, 860], [1920, 1080]]) { await resize(app, w, h); await page.waitForTimeout(150); await check(`${w}x${h}`) }
     await resize(app, 1380, 860)
@@ -535,15 +585,15 @@ const parts = {
     await tap(page)
     await nav(page, 'Projets')
     await page.locator('.project', { hasText: 'Gros projet' }).getByText('Partie 0', { exact: true }).click()
-    await page.locator('.col').first().waitFor()
+    await page.locator('.big[data-block]').first().waitFor()
     const times = {}
-    for (let round = 0; round < 3; round++) for (const name of ['Accords', 'Studio', 'Mélodie', 'Ambiances', 'Gammes', 'Bibliothèque', 'Projets', 'Accueil']) {
+    for (let round = 0; round < 3; round++) for (const name of ['Accords', 'Studio', 'Bibliothèque', 'Cours', 'Projets', 'Réglages']) {
       const ms = await page.evaluate((label) => new Promise((done) => { const t = performance.now(); [...document.querySelectorAll('.nav button')].find((b) => b.textContent.startsWith(label)).click(); requestAnimationFrame(() => setTimeout(() => done(performance.now() - t), 0)) }), name)
       if (round) times[name] = Math.max(times[name] ?? 0, Math.round(ms))
     }
     // Retouche d'une note du gros projet : temps de calcul de l'image suivante.
     await nav(page, 'Studio')
-    await page.locator('.col').first().click()
+    await page.locator('.big[data-block]').first().click()
     const edit = Math.round(await page.evaluate(() => new Promise((done) => { const t = performance.now(); document.querySelector('[data-shortcut=duplicate]').click(); requestAnimationFrame(() => setTimeout(() => done(performance.now() - t), 0)) })))
     await page.keyboard.press('Space')
     await page.waitForTimeout(1500)
@@ -581,7 +631,7 @@ function audit(label) {
   const light = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) }
   const describe = (e) => `${label} : ${e.tagName.toLowerCase()}.${typeof e.className === 'string' ? e.className : ''} « ${(e.textContent ?? '').trim().slice(0, 30)} »`
   for (const e of document.querySelectorAll('.app *')) {
-    if (e.closest('svg, .field-scroll, .roll, .hidden, .piano, option')) continue
+    if (e.closest('svg, .hidden, .piano, option')) continue
     const rect = e.getBoundingClientRect()
     const style = getComputedStyle(e)
     if (!rect.width || !rect.height || style.visibility === 'hidden') continue
@@ -589,7 +639,7 @@ function audit(label) {
     const text = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())
     if (!text) continue
     if (e.scrollWidth > e.clientWidth + 2 && style.display !== 'inline' && style.textOverflow !== 'ellipsis') found.push(`${describe(e)} texte coupé`)
-    if (e.closest(':disabled, .glass, .meter, .dock, .voices, .palettes')) continue
+    if (e.closest(':disabled, .glass, .meter, .dock, .palettes')) continue
     let node = e
     let back = null
     while (node && !back) { const s = getComputedStyle(node); const images = s.backgroundImage.match(/(?:rgba?|oklab|oklch|color)\([^()]*\)/g); const color = images && !images[0].includes('transparent') && !['SELECT'].includes(node.tagName) ? images[0] : s.backgroundColor; if (rgba(color)[3] > 200) back = rgba(color); node = node.parentElement }

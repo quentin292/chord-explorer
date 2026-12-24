@@ -1,11 +1,10 @@
 import type { Note } from '../theory/music'
 import { audio, voice } from './engine'
-import type { InstrumentId, Voice } from './instruments'
+import type { Voice } from './instruments'
 
 // Lecteur : toutes les 25 ms, il programme les notes des 120 ms à venir sur l'horloge audio, qui est exacte.
 
-export type Track = { notes: Note[]; instrument?: InstrumentId }
-export type Piece = { tracks: Track[]; bpm: number; beats: number; loop: boolean }
+export type Piece = { notes: Note[]; bpm: number; beats: number; loop: boolean }
 type Playing = { id: string; piece: () => Piece | null; anchorTime: number; anchorBeat: number; bpm: number; cursor: number; voices: Set<Voice> }
 
 const AHEAD = 0.12
@@ -66,11 +65,11 @@ function tick() {
     }
     const offset = lap * piece.beats
     const end = Math.min(horizon, offset + piece.beats)
-    for (const track of piece.tracks) for (const note of track.notes) {
+    for (const note of piece.notes) {
       const beat = offset + note.start
       if (beat < playing.cursor - 1e-9 || beat >= end - 1e-9 || note.start >= piece.beats) continue
       const when = Math.max(now, anchorTime + ((beat - anchorBeat) * 60) / bpm)
-      const started = voice(note.midi, note.velocity, when, track.instrument)
+      const started = voice(note.midi, note.velocity, when)
       // Un léger retrait évite que deux notes identiques à la suite se confondent.
       started.release(when + Math.max(0.03, (note.beats * 60) / bpm - 0.02))
       playing.voices.add(started)

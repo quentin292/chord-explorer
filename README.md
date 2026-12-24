@@ -1,6 +1,6 @@
 # Chord Explorer
 
-Logiciel Windows 10 et 11 pour explorer des accords, jouer au clavier, composer des progressions et les envoyer vers FL Studio en MIDI. Il est pensé pour les débutants comme pour les producteurs.
+Logiciel Windows 10 et 11 pour générer des suites d'accords, les modifier et les envoyer vers FL Studio en MIDI. Il est pensé pour les débutants comme pour les producteurs.
 
 ## Installer
 
@@ -12,7 +12,7 @@ Les mises à jour s'installent depuis **Réglages > Mises à jour**. Tes projets
 
 ## Vers FL Studio
 
-Exporte avec `Ctrl + E`, puis glisse le fichier `.mid` dans FL Studio. Pour séparer les accords, la mélodie et la basse, coche « Create one channel per track ». FL Studio appelle le do central « C5 » : tu peux choisir la même notation dans **Réglages > Affichage**.
+Exporte avec `Ctrl + E`, puis glisse le fichier `.mid` dans FL Studio. FL Studio appelle le do central « C5 » : tu peux choisir la même notation dans **Réglages > Affichage**.
 
 ## Développer
 

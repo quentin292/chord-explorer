@@ -90,8 +90,8 @@ function LessonView({ lesson }: { lesson: Lesson }) {
       ))}
       <footer className="row">
         {lessons[lesson.id] ? <p className="good">Cours terminé.</p> : <p className="muted">Le cours est terminé quand tous les exercices sont réussis.</p>}
-        <Button tone="quiet" onClick={() => go('library', { article: lesson.article }, getArticle(lesson.article)?.title)}>Approfondir : {getArticle(lesson.article)?.title}</Button>
-        {next && <Button tone={lessons[lesson.id] ? 'primary' : undefined} onClick={() => go('lessons', { lesson: next.id }, next.title)}>Cours suivant : {next.title}</Button>}
+        <Button tone="quiet" onClick={() => go('library', { article: lesson.article })}>Approfondir : {getArticle(lesson.article)?.title}</Button>
+        {next && <Button tone={lessons[lesson.id] ? 'primary' : undefined} onClick={() => go('lessons', { lesson: next.id })}>Cours suivant : {next.title}</Button>}
       </footer>
     </Scroll>
   )
@@ -109,7 +109,7 @@ export default function Lessons() {
       {([1, 2, 3] as Level[]).map((level) => (
         <section key={level}><h2>{LEVELS[level]}</h2><div className="cards">{LESSONS.filter((l) => l.level === level).map((l) => {
           const passed = l.exercises.filter((_, i) => exercises[`${l.id}/${i}`]).length
-          return <button key={l.id} type="button" className="card" onClick={() => go('lessons', { lesson: l.id }, l.title)}><span className="row between"><b>{l.title}</b>{lessons[l.id] && <Check aria-label="Terminé" />}</span><p>{l.goal}</p><span className="muted small">{passed ? `${passed} sur ${l.exercises.length} exercices` : `${l.exercises.length} exercices`}</span></button>
+          return <button key={l.id} type="button" className="card" onClick={() => go('lessons', { lesson: l.id })}><span className="row between"><b>{l.title}</b>{lessons[l.id] && <Check aria-label="Terminé" />}</span><p>{l.goal}</p><span className="muted small">{passed ? `${passed} sur ${l.exercises.length} exercices` : `${l.exercises.length} exercices`}</span></button>
         })}</div></section>
       ))}
     </Scroll>

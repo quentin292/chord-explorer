@@ -71,7 +71,7 @@ export default function Projects() {
               </div>
             </div>
             <button type="button" className="link" onClick={() => void describe(project)}>{project.description || 'Ajouter une description'}</button>
-            <div className="lines">{project.progressions.map((p) => <button key={p.id} type="button" className="line" onClick={() => { openProgression(project.id, p.id); go('studio') }}><b>{p.name}</b><span>{p.chords.slice(0, 8).map(chordName).join('  ') || 'Vide'}{p.chords.length > 8 ? '  …' : ''}</span><span className="muted">{keyName(p.key)}, {p.bpm} BPM{p.melody.length ? ', mélodie' : ''}{p.bass.length ? ', basse' : ''}</span></button>)}</div>
+            <div className="lines">{project.progressions.map((p) => <button key={p.id} type="button" className="line" onClick={() => { openProgression(project.id, p.id); go('studio') }}><b>{p.name}</b><span>{p.chords.slice(0, 8).map(chordName).join('  ') || 'Vide'}{p.chords.length > 8 ? '  …' : ''}</span><span className="muted">{keyName(p.key)}, {p.bpm} BPM</span></button>)}</div>
           </article>
         ))}
         {over && <p className="hint">Dépose ton fichier MIDI ou ton projet ici.</p>}

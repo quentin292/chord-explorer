@@ -6,21 +6,15 @@ import { parseProfile, parseProject, parseSettings } from '../src/app/validate'
 import { answer } from '../src/pages/Lessons'
 import { LESSONS } from '../src/content/lessons'
 import { parseChord, voiceChord } from '../src/theory/chords'
-import { newBlock, type Progression } from '../src/theory/music'
+import { blockKeys, blockName, newBlock, withKeys, type Progression } from '../src/theory/music'
 import { mod12, pitchClass } from '../src/theory/notes'
-import { matchVoices, smoothBlocks, transposeProgression } from '../src/theory/voices'
+import { smoothBlocks, transposeProgression } from '../src/theory/voices'
 
 const blocks = (symbols: string) => symbols.split(' ').map((s) => newBlock(parseChord(s)!, { octave: 4 }))
-const travel = (list: ReturnType<typeof blocks>) => list.slice(1).reduce((sum, b, i) => sum + matchVoices(voiceChord(list[i], list[i]), voiceChord(b, b)).reduce((s, [x, y]) => s + Math.abs(voiceChord(list[i], list[i])[x] - voiceChord(b, b)[y]), 0), 0)
+/** Demi-tons parcourus : chaque note va vers la plus proche de l'accord suivant. */
+const travel = (list: ReturnType<typeof blocks>) => list.slice(1).reduce((sum, b, i) => sum + voiceChord(b, b).reduce((s, midi) => s + Math.min(...voiceChord(list[i], list[i]).map((before) => Math.abs(before - midi))), 0), 0)
 
 describe('voix', () => {
-  it('relie chaque note à la plus proche, sans croisement', () => {
-    expect(matchVoices([60, 63, 67, 70], [60, 63, 67, 68])).toEqual([[0, 0], [1, 1], [2, 2], [3, 3]])
-    // Quatre notes vers trois : une voix s'arrête, les autres gardent leur chemin.
-    expect(matchVoices([60, 64, 67, 71], [60, 65, 72])).toEqual([[0, 0], [1, 1], [3, 2]])
-    expect(matchVoices([60, 65, 72], [60, 64, 67, 71])).toEqual([[0, 0], [1, 1], [2, 3]])
-    expect(matchVoices([], [60])).toEqual([])
-  })
   it('lisse : même accords, moins de mouvement', () => {
     const before = blocks('Cm7 Abmaj7 Ebmaj7 Bb7 Fm9')
     const after = smoothBlocks(before)
@@ -38,6 +32,35 @@ describe('voix', () => {
       expect(next.bass[0].midi - 36).toBe(shift)
       next.chords.forEach((b, i) => expect(voiceChord(b, b)).toEqual(voiceChord(p.chords[i], p.chords[i]).map((midi) => midi + shift)))
     }
+  })
+})
+
+describe('note par note', () => {
+  const cm7 = newBlock(parseChord('Cm7')!, { octave: 4 })
+  it('le nom suit les notes', () => {
+    expect(blockKeys(cm7)).toEqual([60, 63, 67, 70])
+    expect(blockName(withKeys(cm7, [60, 63, 67]))).toBe('Cm')
+    expect(blockName(withKeys(cm7, [60, 64, 67, 70]))).toBe('C7')
+    expect(blockName(withKeys(cm7, [60, 63, 67, 70, 74]))).toBe('Cm9')
+    // Aucun accord connu : l'ancien nom reste, marqué, et les notes sont bien celles choisies.
+    const odd = withKeys(cm7, [60, 61, 62, 63])
+    expect([blockName(odd), blockKeys(odd)]).toEqual(['Cm7*', [60, 61, 62, 63]])
+  })
+  it('garde les notes exactes, jamais zéro note, et revient à la forme connue', () => {
+    const wide = withKeys(cm7, [36, 63, 67, 70, 84])
+    expect(blockKeys(wide)).toEqual([36, 63, 67, 70, 84])
+    expect(withKeys(cm7, [])).toBe(cm7)
+    expect(withKeys(wide, [70, 60, 63, 67, 67]).keys).toBeUndefined()
+    expect(blockKeys(withKeys(wide, [60, 63, 67, 70]))).toEqual([60, 63, 67, 70])
+  })
+  it('suit la tonalité, n’est pas déplacé par « Lisser », et survit à l’enregistrement', () => {
+    const wide = withKeys(cm7, [36, 63, 67, 70, 84])
+    const p = { key: { root: 'C', scale: 'minor' }, chords: [cm7, wide], melody: [], bass: [] } as unknown as Progression
+    expect(blockKeys(transposeProgression(p, 'D').chords[1])).toEqual([38, 65, 69, 72, 86])
+    expect(blockKeys(smoothBlocks([cm7, wide])[1])).toEqual(blockKeys(wide))
+    const saved = JSON.parse(JSON.stringify({ name: 'A', progressions: [{ chords: [wide, { ...cm7, keys: [61, 'x', 999, 60, 60] }, { ...cm7, keys: [] }] }] }))
+    const read = parseProject(saved)!.progressions[0].chords
+    expect(read.map(blockKeys)).toEqual([[36, 63, 67, 70, 84], [60, 61], [60, 63, 67, 70]])
   })
 })
 
@@ -60,7 +83,18 @@ describe('fichiers abîmés', () => {
     parseSettings({ tools: { chord: { root: 'Z' } } }).tools.mood.root = 'D'
     expect(DEFAULT_SETTINGS).toEqual(copy)
     expect(parseSettings({ zoom: 1.25, keymap: { KeyA: 3 } })).toMatchObject({ zoom: 1.25, keymap: { KeyA: 3 } })
-    expect(parseProfile({ chords: [{ root: 'C', type: 'm7' }, 3], lessons: { a: 'x', b: 2 }, history: [{}] })).toMatchObject({ chords: [{ root: 'C', type: 'm7' }], lessons: { b: 2 }, history: [] })
+    expect(parseProfile({ chords: [{ root: 'C', type: 'm7' }, 3], lessons: { a: 'x', b: 2 }, history: 3 })).toMatchObject({ chords: [{ root: 'C', type: 'm7' }], lessons: { b: 2 }, history: [] })
+  })
+  it('réglages et profil de la version 1.0.0 : la page retirée ouvre le Studio, « Maintien » disparaît, rien d’autre ne se perd', () => {
+    const old = { page: 'melody', palette: 'analog', octave: 4, quickKeys: true, exportMode: 'many', recent: ['a'], sound: { instrument: 'electric', volume: 0.4, velocity: 90, attack: null, release: 2, reverb: 0.9, sustain: true }, tools: { mood: { mood: 'jazz', meter: [3, 4] }, melody: { bars: 4 } } }
+    const now = parseSettings(old)
+    expect(now).toMatchObject({ page: 'studio', octave: 4, sound: { instrument: 'electric', volume: 0.4 } })
+    expect(now.sound).not.toHaveProperty('sustain')
+    expect(now.tools.mood).toMatchObject({ mood: 'jazz', count: 4, notes: 4 })
+    expect(parseSettings({ tools: { mood: { count: 1e9, notes: 0 } } }).tools.mood).toMatchObject({ count: 16, notes: 3 })
+    expect(parseSettings({ sound: { instrument: 'toString' } }).sound.instrument).toBe('piano')
+    const history = [{ title: 'Accord C', page: 'chords', tools: {}, at: 1 }]
+    expect(parseProfile({ name: 'Moi', history })).toMatchObject({ name: 'Moi', history })
   })
 })
 

@@ -189,6 +189,18 @@ const letterBase = (root: string) => {
 export const inversionCount = (chord: Chord, voicing: VoicingId) =>
   !voicingsFor(chord.type).includes(voicing) ? chordType(chord.type).formula.length : voicing === 'shell' ? 3 : chordType(chord.type).formula.length - (voicing === 'rootless' ? 1 : 0)
 
+/** Placement qui redonne le mieux les touches jouées. */
+export function placementOf(chord: Chord, keys: number[], octave: number): Placement {
+  let best: Placement = { octave, inversion: 0, voicing: 'close' }
+  let bestCost = Infinity
+  for (const voicing of voicingsFor(chord.type)) for (let inversion = 0; inversion < inversionCount(chord, voicing); inversion++) for (let o = 1; o <= 7; o++) {
+    const candidate = voiceChord(chord, { octave: o, inversion, voicing })
+    const cost = candidate.filter((k) => !keys.includes(k)).length + keys.filter((k) => !candidate.includes(k)).length + Math.abs(candidate[0] - keys[0]) / 100
+    if (cost < bestCost) [best, bestCost] = [{ octave: o, inversion, voicing }, cost]
+  }
+  return best
+}
+
 /** Déplacement total des voix entre deux accords, en demi-tons. */
 export const movement = (from: number[], to: number[]) =>
   to.reduce((sum, key) => sum + Math.min(...from.map((other) => Math.abs(other - key))), 0) +

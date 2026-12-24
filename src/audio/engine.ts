@@ -1,15 +1,8 @@
-import { loadPiano, startVoice, type InstrumentId, type Shape, type Voice } from './instruments'
+import { loadPiano, startVoice, type InstrumentId, type Voice } from './instruments'
 
 // Moteur temps réel. L'interface ne fait qu'appeler noteOn / noteOff et lire les touches tenues.
 
-export type Sound = Shape & {
-  instrument: InstrumentId
-  volume: number
-  /** Force des notes jouées à la souris ou au clavier d'ordinateur. Un clavier MIDI envoie la sienne. */
-  velocity: number
-  reverb: number
-  sustain: boolean
-}
+export type Sound = { instrument: InstrumentId; volume: number }
 export type Latency = 'interactive' | 'balanced' | 'playback'
 export type Pedal = 'sustain' | 'sostenuto' | 'soft'
 
@@ -19,9 +12,10 @@ declare global {
 }
 
 const MAX_VOICES = 64
+const REVERB = 0.2
 let ctx: AudioContext | undefined
 let bus: GainNode, wet: GainNode, master: GainNode
-let sound: Sound = { instrument: 'piano', volume: 0.7, velocity: 90, attack: null, release: null, reverb: 0.2, sustain: false }
+let sound: Sound = { instrument: 'piano', volume: 0.7 }
 let output = { latency: 'interactive' as Latency, device: '' }
 let report = (_message: string, _error: unknown) => {}
 /** Pannes survenues hors d'une action de l'utilisateur : l'interface les affiche. */
@@ -63,7 +57,7 @@ export function audio(): AudioContext {
   const limiter = new DynamicsCompressorNode(ctx, { threshold: -6, knee: 4, ratio: 16, attack: 0.002, release: 0.12 })
   master = new GainNode(ctx, { gain: sound.volume ** 2 })
   bus = new GainNode(ctx, { gain: 0.32 })
-  wet = new GainNode(ctx, { gain: sound.reverb })
+  wet = new GainNode(ctx, { gain: REVERB })
   bus.connect(master)
   bus.connect(new ConvolverNode(ctx, { buffer: impulse(ctx) })).connect(wet).connect(master)
   master.connect(limiter).connect(ctx.destination)
@@ -86,12 +80,9 @@ async function followDevice() {
 navigator.mediaDevices?.addEventListener('devicechange', () => { if (ctx && output.device) void followDevice() })
 
 export function configureSound(next: Sound) {
-  if (sound.sustain && !next.sustain && !pedals.sustain) releaseHeld()
   sound = next
   if (next.instrument === 'piano') void loadPiano().catch((error) => report('Les sons du piano n’ont pas pu être chargés. Choisis un autre instrument, ou relance le logiciel.', error))
-  if (!ctx) return
-  master.gain.setTargetAtTime(next.volume ** 2, ctx.currentTime, 0.02)
-  wet.gain.setTargetAtTime(next.reverb, ctx.currentTime, 0.02)
+  if (ctx) master.gain.setTargetAtTime(next.volume ** 2, ctx.currentTime, 0.02)
 }
 
 /** Change la sortie ou la latence. */
@@ -117,7 +108,7 @@ function sleepLater() {
 }
 
 /** Démarre une voix à un instant donné : c'est aussi ce qu'utilise le lecteur. */
-export function voice(midi: number, velocity: number, when: number, instrument: InstrumentId = sound.instrument): Voice {
+export function voice(midi: number, velocity: number, when: number): Voice {
   const context = audio()
   sleepLater()
   if (context.state === 'suspended') void context.resume()
@@ -127,13 +118,12 @@ export function voice(midi: number, velocity: number, when: number, instrument: 
     oldest.release(context.currentTime, 0.03)
     voices.delete(oldest)
   }
-  // L'attaque et la relâche réglées ne valent que pour l'instrument choisi.
-  const started = startVoice(context, bus, instrument, midi, velocity, when, instrument === sound.instrument ? sound : { attack: null, release: null })
+  const started = startVoice(context, bus, sound.instrument, midi, velocity, when)
   voices.add(started)
   return started
 }
 
-export function noteOn(midi: number, velocity = sound.velocity) {
+export function noteOn(midi: number, velocity = 90) {
   if (midi < 0 || midi > 127) return
   const now = audio().currentTime
   down.get(midi)?.release(now, 0.05)
@@ -143,14 +133,18 @@ export function noteOn(midi: number, velocity = sound.velocity) {
   publish()
 }
 
-export function noteOff(midi: number) {
+function letGo(midi: number, keep: boolean) {
   const playing = down.get(midi)
   if (!playing) return
   down.delete(midi)
-  if (sound.sustain || pedals.sustain || latched.has(midi)) held.set(midi, playing)
+  if (keep) held.set(midi, playing)
   else playing.release(audio().currentTime)
   publish()
 }
+/** Touche relâchée : la pédale d'un clavier MIDI peut encore tenir la note. */
+export const noteOff = (midi: number) => letGo(midi, pedals.sustain || latched.has(midi))
+/** Fin d'un accord cliqué : il s'arrête toujours, même si une pédale est enfoncée. */
+export const endNote = (midi: number) => letGo(midi, false)
 
 function releaseHeld() {
   const now = audio().currentTime
@@ -163,10 +157,12 @@ export function setPedal(pedal: Pedal, pressed: boolean) {
     latched.clear()
     if (pressed) for (const midi of down.keys()) latched.add(midi)
   }
-  if (!pressed && !pedals.sustain && !sound.sustain) releaseHeld()
+  if (!pressed && !pedals.sustain) releaseHeld()
 }
 
+/** Coupe tout, même une pédale restée enfoncée ou débranchée. */
 export function allNotesOff() {
+  Object.assign(pedals, { sustain: false, sostenuto: false, soft: false })
   if (!ctx) return
   latched.clear()
   for (const playing of voices) playing.release(ctx.currentTime, 0.08)

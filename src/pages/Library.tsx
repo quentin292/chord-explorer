@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeft, ExternalLink, Heart } from 'lucide-react'
-import { keepDraft, toggleFavoriteProgression } from '../app/actions'
+import { blocksFor, openDraft, toggleFavoriteProgression } from '../app/actions'
 import { fail, go, goBack, useStore } from '../app/store'
 import { ARTICLES, getArticle, SOURCES, type Article, type Category } from '../content/library'
 import { moveNote, PROGRESSIONS, progressionChords } from '../content/progressions'
@@ -36,7 +36,7 @@ function Reader({ article }: { article: Article }) {
       <Body lines={article.body} />
       {article.examples.length > 0 && <h2>À écouter</h2>}
       {article.examples.map((example, i) => <ExampleView key={i} id={`article-${article.id}-${i}`} example={example} />)}
-      {article.related.length > 0 && <><h2>À lire ensuite</h2><div className="chips">{article.related.map((id) => <button key={id} type="button" onClick={() => go('library', { article: id }, getArticle(id)?.title)}>{getArticle(id)?.title}</button>)}</div></>}
+      {article.related.length > 0 && <><h2>À lire ensuite</h2><div className="chips">{article.related.map((id) => <button key={id} type="button" onClick={() => go('library', { article: id })}>{getArticle(id)?.title}</button>)}</div></>}
       {article.sources.length > 0 && <><h2>Sources</h2><ul className="sources">{article.sources.map((id) => <li key={id}><button type="button" className="link" onClick={() => openLink(SOURCES[id].url)}>{SOURCES[id].title}<ExternalLink /></button></li>)}</ul></>}
     </Scroll>
   )
@@ -50,7 +50,7 @@ function Known() {
   return (
     <>
       <div className="bar"><Select label="Tonique" value={root} options={[['', 'D’origine'], ...ROOTS.map((r) => [r, r] as [string, string])]} onChange={setRoot} /><Select label="Ambiance" value={mood} options={[['', 'Toutes'], ...MOODS.map((m) => [m.id, m.name] as [MoodId, string])]} onChange={setMood} /></div>
-      {!list.length && <Empty title="Aucune progression pour cette ambiance" action={<Button onClick={() => setMood('')}>Tout afficher</Button>}>La page Ambiances peut en créer une nouvelle.</Empty>}
+      {!list.length && <Empty title="Aucune progression pour cette ambiance" action={<Button onClick={() => setMood('')}>Tout afficher</Button>}>Le Studio propose des idées pour toutes les ambiances.</Empty>}
       <div className="cards">{list.map((p) => {
         const chords = progressionChords(p, root || p.key.root)
         const key = { root: root ? moveNote(p.key.root, p.key.root, root) : p.key.root, scale: p.key.scale }
@@ -58,7 +58,7 @@ function Known() {
         return (
           <article key={p.id} className="card"><div className="row between"><b>{p.name}</b><Button icon tone="quiet" on={on} tip={on ? 'Retirer des favoris' : 'Ajouter aux favoris'} onClick={() => toggleFavoriteProgression(p.id)}><Heart fill={on ? 'currentColor' : 'none'} /></Button></div>
             <span className="notes">{chords.map(chordName).join('  ')}</span><span className="muted small">{chords.map((c) => roman(c, key)).join('  ')}</span><p>{p.note}</p>
-            <div className="row"><PlayButton id={`lib-${p.id}`} onToggle={() => playNotes(`lib-${p.id}`, chordsToNotes(chords))} /><Button tone="quiet" onClick={() => keepDraft({ name: p.name, key, chords }, true)}>Ouvrir au Studio</Button></div></article>
+            <div className="row"><PlayButton id={`lib-${p.id}`} onToggle={() => playNotes(`lib-${p.id}`, chordsToNotes(chords))} /><Button tone="quiet" onClick={() => openDraft({ name: p.name, key, chords: blocksFor(chords) })}>Ouvrir au Studio</Button></div></article>
         )
       })}</div>
     </>
@@ -74,7 +74,7 @@ export default function Library() {
     <Scroll name={`library-${tab}`} className="pad">
       <header className="head"><h1>Bibliothèque</h1><Segments label="" value={tab} options={[['articles', 'Notions'], ['progressions', 'Progressions']]} onChange={setTab} /></header>
       {tab === 'progressions' ? <Known /> : CATEGORIES.map((category) => (
-        <section key={category}><h2>{category}</h2><div className="cards">{ARTICLES.filter((a) => a.category === category).map((a) => <button key={a.id} type="button" className="card" onClick={() => go('library', { article: a.id }, a.title)}><b>{a.title}</b><p>{a.summary}</p></button>)}</div></section>
+        <section key={category}><h2>{category}</h2><div className="cards">{ARTICLES.filter((a) => a.category === category).map((a) => <button key={a.id} type="button" className="card" onClick={() => go('library', { article: a.id })}><b>{a.title}</b><p>{a.summary}</p></button>)}</div></section>
       ))}
     </Scroll>
   )

@@ -1,230 +1,281 @@
 import { useMemo, useRef, useState, type FormEvent, type PointerEvent } from 'react'
-import { ArrowDownUp, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
-import { addChord, changeBlock, duplicateSelected, moveSelected, openChord, removeSelected, renameProgression } from '../app/actions'
-import { addProgression, currentProject, editProgression, editProject, go, openProgression, set, toast, undo, useProgression, useStore } from '../app/store'
+import { ArrowDownUp, ChevronLeft, ChevronRight, Copy, Pencil, Play, Plus, Shuffle, Trash2, X } from 'lucide-react'
+import { changeBlock, duplicateSelected, moveBlock, openChord, openDraft, removeSelected, renameProgression, sameChord } from '../app/actions'
+import { addProgression, currentProgression, currentProject, editProgression, editProject, openProgression, set, setTool, toast, undo, useProgression, useStore } from '../app/store'
 import { transposeWithToast } from '../app/transpose'
 import { playingId } from '../audio/player'
-import { tipsFor } from '../content/tips'
-import { chordName, chordNotes, chordPitchClasses, chordType, inversionCount, parseChord, voiceChord, VOICINGS, voicingsFor, type Chord, type VoicingId } from '../theory/chords'
-import { FUNCTIONS, harmonicFunction, roman, substitutes, suggest, type Fn } from '../theory/harmony'
-import { barBeats, blockStarts, newBlock, totalBeats, type Block, type Note, type Progression } from '../theory/music'
-import { midiName, mod12 } from '../theory/notes'
-import { matchVoices, smoothBlocks } from '../theory/voices'
-import { ChordRow, KeyPicker, MeterPicker, Playhead, useCurrent } from '../ui/chord'
-import { SoundDeck } from '../ui/controls'
-import { Button, confirm, Empty, NumberField, prompt, Scroll, Select, Slider } from '../ui/kit'
-import { progressionBeats, strike, toggleProgression } from '../ui/music'
-import { isBlack } from '../ui/Piano'
-import { useSize } from '../ui/useSize'
+import { CHORD_TYPES, chordName, chordType, inversionCount, parseChord, smoothPlacement, voiceChord, VOICINGS, voicingsFor, type Chord, type VoicingId } from '../theory/chords'
+import { generateMany, getMood, MOODS } from '../theory/generate'
+import { FUNCTIONS, harmonicFunction, roman, substitutes, suggest } from '../theory/harmony'
+import { barBeats, blockKeys, blockName, blockStarts, blocksToNotes, newBlock, totalBeats, withKeys, type Block, type Progression } from '../theory/music'
+import { midiName, pitchClass, ROOTS } from '../theory/notes'
+import { harmonicScale, keyName, SCALES, type Key } from '../theory/scales'
+import { smoothBlocks } from '../theory/voices'
+import { ChordCard, chordMarks, KeyPicker, MeterPicker, PlayButton, useCurrent } from '../ui/chord'
+import { Button, confirm, Dialog, Empty, prompt, Scroll, Segments, Select, Slider } from '../ui/kit'
+import { strike, toggle, toggleProgression } from '../ui/music'
+import { Piano } from '../ui/Piano'
 import { INVERSIONS } from './Chords'
 
-const HEAD = 78
-const LANE = 30
-const COLOR: Record<Fn, string> = { T: 'var(--rest)', S: 'var(--motion)', D: 'var(--tension)' }
-const INK: Record<Fn, string> = { T: 'var(--on-rest)', S: 'var(--on-motion)', D: 'var(--on-tension)' }
 const DURATIONS = [0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16]
 const beatsText = (beats: number) => `${String(beats).replace('.', ',')} temps`
+const hasSeventh = (chord: Chord) => chordType(chord.type).formula.length > 3
+const keptVoicing = (chord: Chord, voicing: VoicingId) => (voicingsFor(chord.type).includes(voicing) ? voicing : 'close')
+const hear = (block: Block) => { if (!playingId()) strike(blockKeys(block)) }
 
-function Lane({ name, notes, ppb, width, onOpen }: { name: string; notes: Note[]; ppb: number; width: number; onOpen: () => void }) {
-  const low = Math.min(...notes.map((n) => n.midi))
-  const span = Math.max(6, Math.max(...notes.map((n) => n.midi)) - low)
+/** Ajoute des accords à la fin, placés près du dernier et de même durée. */
+function append(chords: Chord[]): Block {
+  const p = currentProgression()
+  const last = p.chords.at(-1)
+  const added = smoothBlocks([...(last ? [last] : []), ...chords.map(({ root, type }) => newBlock({ root, type }, last ? { voicing: keptVoicing({ root, type }, last.voicing), beats: last.beats, octave: last.octave } : { beats: barBeats(p.meter) }))]).slice(last ? 1 : 0)
+  editProgression({ chords: [...p.chords, ...added] })
+  hear(added.at(-1)!)
+  return added.at(-1)!
+}
+const nextChords = (p: Progression) => suggest(p.chords.at(-1), p.key, !p.chords.length || p.chords.some(hasSeventh), 5)
+
+/** La suite en gros accords. Un clic écoute et choisit ; on glisse un accord pour le déplacer. */
+function Suite({ p, selected }: { p: Progression; selected: string | null }) {
+  const current = useCurrent('progression', useMemo(() => blockStarts(p.chords), [p.chords]))
+  const grab = (event: PointerEvent, id: string) => {
+    if (event.button) return
+    const { clientX, clientY } = event
+    let moving = false
+    const move = (now: globalThis.PointerEvent) => {
+      moving ||= Math.hypot(now.clientX - clientX, now.clientY - clientY) > 6
+      const over = moving && document.elementFromPoint(now.clientX, now.clientY)?.closest<HTMLElement>('[data-block]')?.dataset.block
+      if (over) moveBlock(id, currentProgression().chords.findIndex((b) => b.id === over), `move-${id}`)
+    }
+    const drop = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', drop); window.removeEventListener('pointercancel', drop) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', drop)
+    window.addEventListener('pointercancel', drop)
+  }
   return (
-    <button type="button" className="lane" style={{ width, height: LANE }} data-tip={`Modifier la ${name.toLowerCase()}`} onClick={onOpen}>
-      <span>{notes.length ? '' : `${name} : vide`}</span>
-      {notes.map((n, i) => <i key={i} style={{ left: n.start * ppb, width: Math.max(2, n.beats * ppb - 1), bottom: 4 + ((n.midi - low) / span) * (LANE - 11) }} />)}
-    </button>
+    <div className="suite" onClick={(e) => { if (e.target === e.currentTarget) set({ selected: null }) }}>
+      {p.chords.map((block, i) => {
+        const fn = harmonicFunction(block, p.key)
+        const name = blockName(block)
+        return (
+          <button key={block.id} type="button" data-block={block.id} className={`big ${fn} ${i === current ? 'now' : ''}`} aria-pressed={block.id === selected} data-tip={`Degré ${roman(block, p.key)}. ${name.endsWith('*') ? 'Notes changées : aucun accord connu ne correspond. ' : ''}Glisse l’accord pour le déplacer.`}
+            onPointerDown={(e) => grab(e, block.id)} onClick={() => { set({ selected: block.id }); hear(block) }}
+            onKeyDown={(e) => { const by = e.shiftKey ? { ArrowLeft: -1, ArrowRight: 1 }[e.key] : undefined; if (by) { e.preventDefault(); moveBlock(block.id, i + by) } }}>
+            <b className={name.length > 6 ? 'long' : ''}>{name}</b><span><span>{FUNCTIONS[fn]}</span><span>{beatsText(block.beats)}</span></span>
+          </button>
+        )
+      })}
+      <button type="button" className="big add" onClick={() => set({ selected: append([nextChords(p)[0]]).id })}><Plus /><span>Ajouter un accord</span></button>
+    </div>
   )
 }
 
-/** Rubans : chaque voix de l'accord est un fil. Un fil droit est une note gardée, une courbe est un mouvement. */
-function Ribbons({ p, selected }: { p: Progression; selected: string | null }) {
-  const [box, size] = useSize<HTMLDivElement>()
-  const drag = useRef<{ id: string; mode: 'move' | 'size'; x: number; beats: number; moved: boolean } | null>(null)
-  const middleC = useStore((s) => s.settings.middleC)
-  const beats = Math.max(progressionBeats(p), 1)
-  const total = totalBeats(p.chords)
-  const ppb = Math.max(22, (size.width - 78) / beats)
-  const starts = useMemo(() => blockStarts(p.chords), [p.chords])
-  const current = useCurrent('progression', starts)
-  const voices = useMemo(() => p.chords.map((block) => voiceChord(block, block)), [p.chords])
-  const fns = useMemo(() => p.chords.map((block) => harmonicFunction(block, p.key)), [p.chords, p.key])
-  const field = Math.max(80, size.height - HEAD - 2 * LANE - 14)
-  const [from, to] = useMemo(() => {
-    const all = voices.flat()
-    const [min, max] = all.length ? [Math.min(...all), Math.max(...all)] : [55, 73]
-    const spare = Math.max(4, 20 - (max - min))
-    return [min - Math.ceil(spare / 2), max + Math.floor(spare / 2)]
-  }, [voices])
-  const rowH = field / (to - from + 1)
-  const y = (midi: number) => HEAD + (to - midi + 0.5) * rowH
-  const stroke = Math.max(5, Math.min(20, rowH * 0.62))
-
-  const ribbons = useMemo(() => {
-    const paths: { d: string; key: string }[] = []
-    const open = new Map<number, string>()
-    p.chords.forEach((block, i) => {
-      const x = starts[i] * ppb
-      const width = block.beats * ppb
-      const bend = Math.min(width * 0.22, 34)
-      const nextBend = p.chords[i + 1] ? Math.min(p.chords[i + 1].beats * ppb * 0.22, 34) : 0
-      const pairs = new Map(p.chords[i + 1] ? matchVoices(voices[i], voices[i + 1]) : [])
-      const carried = new Map<number, string>()
-      voices[i].forEach((midi, v) => {
-        const d = open.get(v) ?? `M${x + stroke / 2 + 3} ${y(midi)}`
-        const next = pairs.get(v)
-        if (next === undefined) paths.push({ d: `${d}H${x + width - stroke / 2 - 3}`, key: `${block.id}-${v}` })
-        else { const ny = y(voices[i + 1][next]); carried.set(next, `${d}H${x + width - bend}C${x + width} ${y(midi)} ${x + width} ${ny} ${x + width + nextBend} ${ny}`) }
-      })
-      open.clear()
-      carried.forEach((d, v) => open.set(v, d))
-    })
-    return paths
-  }, [p.chords, starts, voices, ppb, rowH, stroke])
-
-  const down = (event: PointerEvent, block: Block, mode: 'move' | 'size') => {
-    if (event.button) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    drag.current = { id: block.id, mode, x: event.clientX, beats: block.beats, moved: false }
-    event.stopPropagation()
-  }
-  const move = (event: PointerEvent) => {
-    const now = drag.current
-    if (!now) return
-    const dx = event.clientX - now.x
-    if (!now.moved && Math.abs(dx) < 5) return
-    now.moved = true
-    const i = p.chords.findIndex((b) => b.id === now.id)
-    if (i < 0) return
-    if (now.mode === 'size') {
-      const next = Math.min(64, Math.max(0.5, Math.round((now.beats + dx / ppb) * 2) / 2))
-      if (next !== p.chords[i].beats) changeBlock(now.id, { beats: next }, `size-${now.id}`)
-      return
-    }
-    // L'accord change de place dès que le pointeur dépasse le milieu de son voisin.
-    const left = event.currentTarget.closest('.ribbons')!.getBoundingClientRect().left
-    const beat = (event.clientX - left) / ppb
-    const [before, after] = [p.chords[i - 1], p.chords[i + 1]]
-    const by = before && beat < starts[i - 1] + before.beats / 2 ? -1 : after && beat > starts[i + 1] + after.beats / 2 ? 1 : 0
-    if (by) editProgression({ chords: p.chords.toSpliced(i, 1).toSpliced(i + by, 0, p.chords[i]) }, `move-${now.id}`)
-  }
-  const up = (block: Block) => {
-    const now = drag.current
-    drag.current = null
-    if (now?.moved) return
-    set({ selected: block.id })
-    if (!playingId()) strike(voiceChord(block, block))
-  }
-  const width = beats * ppb
-  const active = current >= 0 ? current : p.chords.findIndex((b) => b.id === selected)
+/** Tous les accords, à écouter avant de choisir. */
+function ChordPicker({ from, action, onPick, onClose }: { from: Chord; action: string; onPick: (chord: Chord) => void; onClose: () => void }) {
+  const [chord, setChord] = useState<Chord>({ root: from.root, type: from.type })
+  const types = useMemo(() => CHORD_TYPES.toSorted((a, b) => a.difficulty - b.difficulty), [])
+  const pick = (next: Chord) => { setChord(next); strike(voiceChord(next, { octave: 4, inversion: 0, voicing: 'close' })) }
   return (
-    <div className="voices">
-      <div className="vkeys" aria-hidden="true">
-        <span style={{ height: HEAD }} />
-        {size.height > 0 && Array.from({ length: to - from + 1 }, (_, i) => to - i).map((midi) => <button key={midi} type="button" tabIndex={-1} className={`${isBlack(midi) ? 'black' : ''} ${active >= 0 && voices[active]?.includes(midi) ? 'on' : ''}`} style={{ height: rowH }} onPointerDown={() => strike([midi], 0.6)}>{mod12(midi) === 0 && rowH > 9 && <span>{midiName(midi, middleC)}</span>}</button>)}
-      </div>
-      <div className="field-scroll" ref={box} onPointerDown={(e) => { if (e.target === e.currentTarget) set({ selected: null }) }}>
-        <div className="ribbons" style={{ width: width + 74, height: size.height - 12 }} onPointerDown={(e) => { if (e.target === e.currentTarget) set({ selected: null }) }}>
-          {p.chords.map((block, i) => (
-            <div key={block.id} className={`col ${block.id === selected ? 'on' : ''} ${i === current ? 'now' : ''}`} style={{ left: starts[i] * ppb, width: block.beats * ppb }} onPointerDown={(e) => down(e, block, 'move')} onPointerMove={move} onPointerUp={() => up(block)} onPointerCancel={() => { drag.current = null }} onDoubleClick={() => openChord(block)}>
-              <button type="button" aria-pressed={block.id === selected} onFocus={(e) => { if (e.target.matches(':focus-visible')) set({ selected: block.id }) }}
-                onKeyDown={(e) => { if (e.key === 'Enter') strike(voiceChord(block, block)); if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { set({ selected: block.id }); moveSelected(e.key === 'ArrowLeft' ? -1 : 1); e.preventDefault() } }}>
-                <b>{chordName(block)}</b><span>{block.beats * ppb > 118 ? `${FUNCTIONS[fns[i]]}, ` : ''}{roman(block, p.key)}</span>
-              </button>
-              <u data-tip="Tirer pour changer la durée" onPointerDown={(e) => down(e, block, 'size')} onPointerMove={move} onPointerUp={(e) => { e.stopPropagation(); drag.current = null }} />
-            </div>
-          ))}
-          <svg width={width} height={HEAD + field} aria-hidden="true">
-            <defs><linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="0" x2={total * ppb || 1} y1="0" y2="0">{p.chords.flatMap((block, i) => [0.2, 0.78].map((at) => <stop key={`${block.id}${at}`} offset={(starts[i] + block.beats * at) / total} style={{ stopColor: COLOR[fns[i]] }} />))}</linearGradient></defs>
-            {ribbons.map(({ d, key }) => <g key={key}><path d={d} className="shade" strokeWidth={stroke + 3} transform="translate(0 2.5)" /><path d={d} stroke="url(#flow)" strokeWidth={stroke} /><path d={d} className="shine" transform={`translate(0 ${-stroke * 0.36})`} /></g>)}
-            {stroke > 12 && p.chords.map((block, i) => { const names = chordNotes(block); const pcs = chordPitchClasses(block); return block.beats * ppb > 44 && voices[i].map((midi) => <text key={`${block.id}${midi}`} x={starts[i] * ppb + Math.min(block.beats * ppb * 0.3, 60)} y={y(midi) + 4} style={{ fill: INK[fns[i]] }}>{names[pcs.indexOf(mod12(midi))]}</text>) })}
-          </svg>
-          <Button className="append" tip="Ajouter un accord à la fin" style={{ left: total * ppb + 12, top: HEAD + field / 2 - 24 }} icon onClick={() => { const [next] = suggest(p.chords.at(-1), p.key, p.chords.some((b) => chordType(b.type).formula.length > 3)); const block = addChord(next); set({ selected: block.id }); strike(voiceChord(block, block)) }}><Plus /></Button>
-          <div className="lanes" style={{ top: HEAD + field + 4 }}><Lane name="Mélodie" notes={p.melody} ppb={ppb} width={width} onOpen={() => go('melody')} /><Lane name="Basse" notes={p.bass} ppb={ppb} width={width} onOpen={() => go('bass')} /></div>
-          <Playhead id="progression" scale={ppb} />
-        </div>
-      </div>
+    <Dialog title="Choisir un accord" wide onClose={onClose}>
+      <div className="chips" role="group" aria-label="Note">{ROOTS.map((root) => <button key={root} type="button" aria-pressed={pitchClass(root) === pitchClass(chord.root)} onClick={() => pick({ root, type: chord.type })}>{root}</button>)}</div>
+      <div className="cards small pick">{types.map((t) => <ChordCard key={t.id} chord={{ root: chord.root, type: t.id }} detail={t.name} selected={t.id === chord.type} onPick={() => setChord({ root: chord.root, type: t.id })} />)}</div>
+      <footer><Button tone="quiet" onClick={onClose}>Annuler</Button><Button tone="primary" onClick={() => { onPick(chord); onClose() }}>{action} {chordName(chord)}</Button></footer>
+    </Dialog>
+  )
+}
+
+type Choice = Chord & { reason: string }
+/** Accords proposés en un clic, puis « Autre accord… » pour tous les autres. */
+function Choices({ title, choices, tonality, action, from, onPick }: { title: string; choices: Choice[]; tonality: Key; action: string; from: Chord; onPick: (chord: Chord) => void }) {
+  const [picking, setPicking] = useState(false)
+  return (
+    <div className="row choices">
+      <h2>{title}</h2>
+      <div className="chips">{choices.map((c) => <button key={chordName(c)} type="button" data-tip={c.reason} onClick={() => onPick(c)}><i className={`dot ${harmonicFunction(c, tonality)}`} />{chordName(c)}</button>)}</div>
+      <Button onClick={() => setPicking(true)}>Autre accord…</Button>
+      {picking && <ChordPicker from={from} action={action} onPick={onPick} onClose={() => setPicking(false)} />}
     </div>
   )
 }
 
 /** Ajout au clavier : « Cm7 Fm9 G7 » ajoute trois accords. */
-function ChordEntry({ after }: { after: number }) {
+function ChordEntry() {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
+  const read = (symbol: string) => parseChord(symbol[0].toUpperCase() + symbol.slice(1))
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const symbols = text.trim().split(/[\s,|]+/).filter(Boolean)
-    const unknown = symbols.find((symbol) => !parseChord(symbol[0].toUpperCase() + symbol.slice(1)))
-    if (unknown) return setError(`« ${unknown} » n’est pas reconnu. Exemples : Cm7, F#maj9, Bb7.`)
+    const unknown = symbols.find((symbol) => !read(symbol))
+    if (unknown) return setError(`« ${unknown} » n’est pas reconnu. Exemples : Cm7, F#maj9, Bb7.`)
     if (!symbols.length) return
-    insert(symbols.map((symbol) => parseChord(symbol[0].toUpperCase() + symbol.slice(1))!), after)
+    append(symbols.map((symbol) => read(symbol)!))
     setText('')
   }
   return (
     <form onSubmit={submit} className="entry">
-      <input aria-label="Ajouter un accord" placeholder="Cm7 Fm9 G7" value={text} aria-invalid={!!error} onChange={(e) => { setText(e.target.value); setError('') }} />
+      <label htmlFor="entry">Ou écris-les</label>
+      <input id="entry" placeholder="Cm7 Fm9 G7" value={text} aria-invalid={!!error} onChange={(e) => { setText(e.target.value); setError('') }} />
       <Button type="submit" disabled={!text.trim()}>Ajouter</Button>
       {error && <p className="error" role="alert">{error}</p>}
     </form>
   )
 }
-function insert(chords: Chord[], after: number) {
-  editProgression((now) => {
-    const at = after < 0 ? now.chords.length : after + 1
-    const base = now.chords[at - 1]
-    // Les nouveaux accords sont placés près du précédent, puis prennent sa durée.
-    const added = smoothBlocks([...(base ? [base] : []), ...chords.map((chord) => newBlock(chord, base ? { voicing: voicingsFor(chord.type).includes(base.voicing) ? base.voicing : 'close', beats: base.beats, octave: base.octave } : {}))]).slice(base ? 1 : 0)
-    set({ selected: added.at(-1)!.id })
-    const last = added.at(-1)!
-    if (!playingId()) strike(voiceChord(last, last))
-    return { chords: now.chords.toSpliced(at, 0, ...added) }
-  })
-}
 
-function BlockPanel({ p, index }: { p: Progression; index: number }) {
-  const block = p.chords[index]
-  const change = (patch: Partial<Block>, merge = '') => {
-    const next = { ...block, ...patch }
-    next.inversion = Math.min(next.inversion, inversionCount(next, next.voicing) - 1)
-    changeBlock(block.id, next, merge && `${merge}-${block.id}`)
-    if (!playingId() && !merge) strike(voiceChord(next, next))
-  }
-  const replace = (chord: Chord) => change({ root: chord.root, type: chord.type, voicing: voicingsFor(chord.type).includes(block.voicing) ? block.voicing : 'close' })
-  const sevenths = chordType(block.type).formula.length > 3
-  const swaps = substitutes(block, p.key)
+/** Chaque note de l'accord : au clavier du dessin, ou avec ses propres boutons. */
+function NoteEditor({ block, onChange }: { block: Block; onChange: (keys: number[]) => void }) {
+  const middleC = useStore((s) => s.settings.middleC)
+  const keys = blockKeys(block)
+  // L'étendue ne se resserre pas pendant qu'on modifie : la touche visée ne doit pas bouger.
+  const [range, setRange] = useState<[number, number]>([48, 83])
+  const low = Math.min(range[0], ...keys.map((key) => key - (key % 12)))
+  const high = Math.max(range[1], ...keys.map((key) => key + 11 - (key % 12)))
+  if (low < range[0] || high > range[1]) setRange([low, high])
+  const swap = (from: number, to: number[]) => onChange([...keys.filter((key) => key !== from), ...to])
+  const marks = chordMarks(block, keys)
   return (
     <>
-      <div className="title"><p className="muted">{FUNCTIONS[harmonicFunction(block, p.key)]}, degré {roman(block, p.key)}</p><h2 className="huge">{chordName(block)}</h2><p>{chordNotes(block).join(' ')}. {chordType(block.type).character}</p></div>
-      <div className="row tools"><Button icon tip="Reculer (Maj + ←)" disabled={!index} onClick={() => moveSelected(-1)}><ChevronLeft /></Button><Button icon tip="Avancer (Maj + →)" disabled={index === p.chords.length - 1} onClick={() => moveSelected(1)}><ChevronRight /></Button><Button icon tip="Dupliquer" shortcut="duplicate" onClick={duplicateSelected}><Copy /></Button><Button icon tip="Supprimer" shortcut="remove" onClick={removeSelected}><Trash2 /></Button><Button tone="quiet" onClick={() => openChord(block)}>Fiche</Button></div>
-      <Select label="Durée" value={block.beats} options={[...new Set([...DURATIONS, block.beats])].sort((a, b) => a - b).map((beats) => [beats, beatsText(beats)] as const)} onChange={(beats) => change({ beats })} />
-      <Select label="Octave" value={block.octave} options={[0, 1, 2, 3, 4, 5, 6, 7, 8].map((o) => [o, String(o)] as const)} onChange={(octave) => change({ octave })} />
-      <Select label="Renversement" tip="Note placée à la basse." value={block.inversion} options={Array.from({ length: inversionCount(block, block.voicing) }, (_, i) => [i, INVERSIONS[i]] as const)} onChange={(inversion) => change({ inversion })} />
-      <Select label="Voicing" tip={VOICINGS[block.voicing].description} value={block.voicing} options={voicingsFor(block.type).map((id) => [id, VOICINGS[id].name] as [VoicingId, string])} onChange={(voicing) => change({ voicing })} />
-      <Slider label="Force" tip="Vélocité : à quel point l’accord est joué fort." min={1} max={127} value={block.velocity} show={String(block.velocity)} onChange={(velocity) => change({ velocity }, 'velocity')} />
-      <h2>Ajouter juste après</h2>
-      <ChordEntry after={index} />
-      {suggest(block, p.key, sevenths, 5).map((s) => <ChordRow key={chordName(s)} chord={s} fn={s.fn} detail={s.reason} addLabel="Insérer après" onAdd={() => insert([s], index)} />)}
-      {swaps.length > 0 && <h2>Remplacer par</h2>}
-      {swaps.map((s) => <ChordRow key={chordName(s)} chord={s} detail={s.reason} addLabel={`Remplacer ${chordName(block)}`} onAdd={() => replace(s)} />)}
-      {tipsFor(block, p.key).slice(0, 2).map((tip) => <div key={tip.text} className="advice"><p>{tip.text}</p><Button tone="quiet" onClick={() => go('library', { article: tip.article })}>En savoir plus</Button></div>)}
+      <p className="muted">Clique sur une touche pour ajouter ou retirer sa note.</p>
+      <Piano low={Math.max(0, low)} high={Math.min(127, high)} marks={marks} onPress={(midi) => (keys.includes(midi) ? swap(midi, []) : swap(-1, [midi]))} className="mid" />
+      <div className="row notes">
+        {keys.map((key) => {
+          const name = marks.get(key) + midiName(key, middleC).replace(/^\D+(?=-?\d)/, '')
+          return (
+            <span key={key} className="note-edit" role="group" aria-label={`Note ${name}`}>
+              <Button icon tone="quiet" tip={`Baisser ${name} d’un demi-ton`} disabled={!key || keys.includes(key - 1)} onClick={() => swap(key, [key - 1])}><ChevronLeft /></Button>
+              <b>{name}</b>
+              <Button icon tone="quiet" tip={`Monter ${name} d’un demi-ton`} disabled={key === 127 || keys.includes(key + 1)} onClick={() => swap(key, [key + 1])}><ChevronRight /></Button>
+              <Button icon tone="quiet" tip={`Retirer ${name}`} disabled={keys.length === 1} onClick={() => swap(key, [])}><X /></Button>
+            </span>
+          )
+        })}
+        <Button tip="Ajoute une note au-dessus de la plus aiguë" disabled={keys.at(-1)! > 124} onClick={() => swap(-1, [keys.at(-1)! + 3])}><Plus />Note</Button>
+        <Button onClick={() => strike(keys)}><Play fill="currentColor" />Écouter l’accord</Button>
+      </div>
     </>
   )
 }
 
-function ProgressionPanel({ p }: { p: Progression }) {
-  const sevenths = p.chords.length ? p.chords.some((b) => chordType(b.type).formula.length > 3) : true
+type Mode = 'chord' | 'notes'
+function EditBlock({ p, index, mode, onMode }: { p: Progression; index: number; mode: Mode; onMode: (mode: Mode) => void }) {
+  const block = p.chords[index]
+  const change = (patch: Partial<Block>, merge = '') => changeBlock(block.id, patch, merge && `${merge}-${block.id}`)
+  /** Change la forme de l'accord : les notes choisies une par une laissent la place aux siennes. */
+  const shape = (patch: Partial<Block>) => {
+    const next = { ...block, ...patch, keys: undefined }
+    next.inversion = Math.min(next.inversion, inversionCount(next, next.voicing) - 1)
+    change(next)
+    hear(next)
+  }
+  // Le nouvel accord prend la place de l'ancien au clavier : la main bouge le moins possible.
+  const replace = ({ root, type }: Chord) => shape({ root, type, ...smoothPlacement(blockKeys(block), { root, type }, keptVoicing({ root, type }, block.voicing), block.octave) })
+  const near: Choice[] = [...substitutes(block, p.key), ...suggest(p.chords[index - 1], p.key, hasSeventh(block))]
+  const choices = near.filter((c, i) => !sameChord(c, block) && near.findIndex((other) => sameChord(other, c)) === i).slice(0, 5)
+  const name = blockName(block)
   return (
-    <>
-      <h2>Morceau</h2>
-      <KeyPicker value={p.key} onChange={transposeWithToast} />
-      <MeterPicker value={p.meter} onChange={(meter) => editProgression({ meter })} />
-      <NumberField label="Tempo" unit="BPM" min={20} max={300} value={p.bpm} onChange={(bpm) => editProgression({ bpm }, 'bpm')} />
-      <h2>{p.chords.length ? 'Ajouter à la fin' : 'Commencer par'}</h2>
-      <ChordEntry after={-1} />
-      {suggest(p.chords.at(-1), p.key, sevenths, 7).map((s) => <ChordRow key={chordName(s)} chord={s} fn={s.fn} detail={s.reason} addLabel="Ajouter à la fin" onAdd={() => insert([s], -1)} />)}
-      <h2>Notes personnelles</h2>
-      <textarea aria-label="Notes personnelles" rows={5} placeholder="Idées, paroles, réglages de synthé" value={p.notes} onChange={(e) => editProgression({ notes: e.target.value }, 'notes')} />
-    </>
+    <section className="card edit" aria-label={`Modifier ${name}`}>
+      <div className="row">
+        <h2>{name}</h2>
+        <Segments label="Modifier" value={mode} options={[['chord', 'Accord entier'], ['notes', 'Note par note']]} onChange={onMode} />
+        <span className="grow" />
+        <Select label="Durée" value={block.beats} options={[...new Set([...DURATIONS, block.beats])].sort((a, b) => a - b).map((beats) => [beats, beatsText(beats)] as const)} onChange={(beats) => change({ beats })} />
+        <Button icon tip="Reculer (Maj + ←)" disabled={!index} onClick={() => moveBlock(block.id, index - 1)}><ChevronLeft /></Button>
+        <Button icon tip="Avancer (Maj + →)" disabled={index === p.chords.length - 1} onClick={() => moveBlock(block.id, index + 1)}><ChevronRight /></Button>
+        <Button tip="Ajoute le même accord juste après" shortcut="duplicate" onClick={duplicateSelected}><Copy />Dupliquer</Button>
+        <Button tip="Retire l’accord de la suite" shortcut="remove" onClick={removeSelected}><Trash2 />Supprimer</Button>
+      </div>
+      {mode === 'notes' ? <NoteEditor block={block} onChange={(keys) => change(withKeys(block, keys))} /> : <>
+        <Choices title="Remplacer par" choices={choices} tonality={p.key} action="Remplacer par" from={block} onPick={replace} />
+        <details>
+          <summary>Plus de réglages</summary>
+          <div className="fields">
+            <Select label="Octave" value={block.octave} options={[0, 1, 2, 3, 4, 5, 6, 7, 8].map((o) => [o, String(o)] as const)} onChange={(octave) => shape({ octave })} />
+            <Select label="Renversement" tip="Note placée à la basse." value={block.inversion} options={Array.from({ length: inversionCount(block, block.voicing) }, (_, i) => [i, INVERSIONS[i]] as const)} onChange={(inversion) => shape({ inversion })} />
+            <Select label="Voicing" tip={VOICINGS[block.voicing].description} value={block.voicing} options={voicingsFor(block.type).map((id) => [id, VOICINGS[id].name] as [VoicingId, string])} onChange={(voicing) => shape({ voicing })} />
+            <Slider label="Force" tip="À quel point l’accord est joué fort." min={1} max={127} value={block.velocity} show={String(block.velocity)} onChange={(velocity) => change({ velocity }, 'velocity')} />
+          </div>
+          <div className="row"><Button tone="quiet" onClick={() => toggleProgression(blockStarts(p.chords)[index])}>Lire à partir d’ici</Button><Button tone="quiet" onClick={() => openChord(block)}>Fiche de {chordName(block)}</Button></div>
+        </details>
+      </>}
+    </section>
+  )
+}
+
+function SuiteSettings({ p }: { p: Progression }) {
+  const project = useStore(currentProject)
+  const rename = async () => { const name = await prompt('Renommer la suite', 'Nom', p.name); if (name) renameProgression(name) }
+  const remove = async () => {
+    if (!(await confirm({ title: `Supprimer « ${p.name} » ?`, text: 'Cette suite sera retirée du projet. Tu pourras annuler juste après.', action: 'Supprimer', danger: true }))) return
+    editProject(project.id, (now) => ({ ...now, progressions: now.progressions.filter((other) => other.id !== p.id) }))
+    openProgression(project.id)
+    toast(`« ${p.name} » supprimée.`, { action: { label: 'Annuler', run: undo } })
+  }
+  return (
+    <details className="more">
+      <summary>Réglages de la suite</summary>
+      <div className="fields">
+        <KeyPicker value={p.key} onChange={transposeWithToast} />
+        <MeterPicker value={p.meter} onChange={(meter) => editProgression({ meter })} />
+      </div>
+      <div className="row">
+        <Button tip="Replace chaque accord au plus près du précédent. Le premier ne bouge pas." disabled={p.chords.length < 2} onClick={() => { editProgression({ chords: smoothBlocks(p.chords) }); toast('Accords rapprochés.', { action: { label: 'Annuler', run: undo } }) }}><ArrowDownUp />Lisser</Button>
+        <Button onClick={() => void rename()}><Pencil />Renommer</Button>
+        <Button onClick={() => addProgression({ ...p, name: `${p.name} (copie)` })}><Copy />Dupliquer la suite</Button>
+        <Button disabled={project.progressions.length < 2} onClick={() => void remove()}><Trash2 />Supprimer la suite</Button>
+      </div>
+      <textarea aria-label="Notes personnelles" rows={3} placeholder="Notes personnelles : idées, paroles, réglages de synthé" value={p.notes} onChange={(e) => editProgression({ notes: e.target.value }, 'notes')} />
+    </details>
+  )
+}
+
+const LEVEL = ['Accords de la gamme', 'Avec emprunts', 'Avec dominantes secondaires', 'Tout est permis']
+const newSeed = () => Math.floor(Math.random() * 1e9)
+/** Gardé hors de la page : en revenant au Studio, on retrouve les mêmes idées. */
+let lastSeed = newSeed()
+
+function Idea({ made, bpm, onUse }: { made: ReturnType<typeof generateMany>[number]; bpm: number; onUse: () => void }) {
+  const id = `idea-${made.blocks[0].id}`
+  const current = useCurrent(id, useMemo(() => blockStarts(made.blocks), [made]))
+  return (
+    <article className="card idea">
+      <div className="strip">{made.blocks.map((block, i) => <span key={block.id} className={`${harmonicFunction(block, made.key)} ${i === current ? 'now' : ''}`} style={{ flexGrow: block.beats }}><strong>{chordName(block)}</strong></span>)}</div>
+      <div className="row">
+        <PlayButton id={id} onToggle={() => toggle(id, () => ({ notes: blocksToNotes(made.blocks), bpm, beats: totalBeats(made.blocks), loop: false }))} />
+        <Button onClick={onUse}>Utiliser</Button>
+        <span className="muted small grow">{made.rules.join(', ')}</span>
+      </div>
+    </article>
+  )
+}
+
+function Ideas({ p, onUse }: { p: Progression; onUse: () => void }) {
+  const options = useStore((s) => s.settings.tools.mood)
+  const project = useStore(currentProject)
+  const [seed, setSeed] = useState(lastSeed)
+  const mood = getMood(options.mood)
+  const change = (patch: Partial<typeof options>) => setTool('mood', patch)
+  const made = useMemo(() => { try { return generateMany({ ...options, meter: p.meter }, seed) } catch (error) { window.api.log(`générateur : ${error}`); return [] } }, [options, p.meter, seed])
+  const name = `${mood.name} ${project.progressions.filter((other) => other.name.startsWith(mood.name)).length + 1}`
+  return (
+    <section aria-label="Générer des suites">
+      <div className="row between ideas-head"><h2 className="grow">Générer des suites</h2><Button tone="primary" onClick={() => setSeed(lastSeed = newSeed())}><Shuffle />Générer d’autres suites</Button></div>
+      <div className="moods" role="group" aria-label="Ambiance">{MOODS.map((m) => <button key={m.id} type="button" aria-pressed={m.id === options.mood} data-tip={`${m.principle} Tempo habituel : ${m.bpm.join(' à ')} BPM.`} onClick={() => change({ mood: m.id, scale: null })}>{m.name}</button>)}</div>
+      <div className="wishes">
+        <Slider label="Nombre d’accords" min={2} max={16} value={options.count} show={String(options.count)} onChange={(count) => change({ count })} />
+        <Segments label="Notes par accord" value={options.notes} options={[[3, '3'], [4, '4'], [5, '5'], [6, '6']]} onChange={(notes) => change({ notes })} />
+        <Select label="Tonalité" value={options.root} options={ROOTS.map((root) => [root, root] as const)} onChange={(root) => change({ root })} />
+      </div>
+      <details>
+        <summary>Autres réglages</summary>
+        <div className="fields">
+          <Select label="Gamme" value={options.scale ?? ''} options={[['', 'Selon l’ambiance'], ...SCALES.filter((s) => harmonicScale(s.id)).map((s) => [s.id, s.name] as const)]} onChange={(scale) => change({ scale: scale || null })} />
+          <Slider label="Complexité" tip="Ouvre la porte à des accords de plus en plus éloignés de la gamme." min={0} max={3} value={options.complexity} show={LEVEL[options.complexity] ?? ''} onChange={(complexity) => change({ complexity })} />
+          <Segments label="Changements d’accord" value={options.density} options={[[0, 'Lents'], [1, 'Réguliers'], [2, 'Variés']]} onChange={(density) => change({ density })} />
+          <Segments label="Largeur" tip="Écart entre la note grave et la note aiguë. « Large » double la fondamentale à la basse." value={options.richness} options={[[0, 'Serrée'], [1, 'Aérée'], [2, 'Large']]} onChange={(richness) => change({ richness })} />
+        </div>
+      </details>
+      <div className="ideas">{made.map((one) => <Idea key={one.blocks[0].id} made={one} bpm={p.bpm} onUse={() => { openDraft({ name, key: one.key, chords: one.blocks, meter: p.meter }); onUse() }} />)}</div>
+      {!made.length && <Empty title="Aucune suite avec ces réglages" action={<Button onClick={() => change({ scale: null })}>Gamme selon l’ambiance</Button>}>Cette gamme ne permet pas d’accords de {options.notes} notes. Choisis une autre gamme, ou moins de notes.</Empty>}
+    </section>
   )
 }
 
@@ -232,32 +283,25 @@ export default function Studio() {
   const p = useProgression()
   const project = useStore(currentProject)
   const selected = useStore((s) => s.selected)
+  const top = useRef<HTMLElement>(null)
+  const [mode, setMode] = useState<Mode>('chord')
   const index = p.chords.findIndex((block) => block.id === selected)
   const bars = Math.round((totalBeats(p.chords) / barBeats(p.meter)) * 100) / 100
-  const rename = async () => { const name = await prompt('Renommer la progression', 'Nom', p.name); if (name) renameProgression(name) }
-  const remove = async () => {
-    if (!(await confirm({ title: `Supprimer « ${p.name} » ?`, text: 'Les accords, la mélodie et la basse de cette progression seront retirés du projet. Tu pourras annuler juste après.', action: 'Supprimer', danger: true }))) return
-    editProject(project.id, (now) => ({ ...now, progressions: now.progressions.filter((other) => other.id !== p.id) }))
-    openProgression(project.id)
-    toast(`« ${p.name} » supprimée.`, { action: { label: 'Annuler', run: undo } })
-  }
   return (
-    <div className="split studio">
-      <div className="work">
-        <div className="bar">
-          <Select label="Progression" hideLabel value={p.id} options={project.progressions.map((other) => [other.id, other.name] as const)} onChange={(id) => openProgression(project.id, id)} />
-          <Button icon tone="quiet" tip="Renommer" onClick={() => void rename()}><Pencil /></Button>
-          <Button icon tone="quiet" tip="Nouvelle progression" onClick={() => addProgression({ key: p.key, meter: p.meter })}><Plus /></Button>
-          <Button icon tone="quiet" tip="Dupliquer la progression" onClick={() => addProgression({ ...p, name: `${p.name} (copie)` })}><Copy /></Button>
-          <Button icon tone="quiet" tip="Supprimer la progression" disabled={project.progressions.length < 2} onClick={() => void remove()}><Trash2 /></Button>
-          <span className="muted small grow cut">{p.chords.length ? `${p.chords.length} accord${p.chords.length > 1 ? 's' : ''}, ${String(bars).replace('.', ',')} mesure${bars >= 2 ? 's' : ''}` : ''}</span>
-          <Button tip="Replace chaque accord au plus près du précédent. Le premier ne bouge pas." disabled={p.chords.length < 2} onClick={() => { editProgression({ chords: smoothBlocks(p.chords) }); toast('Accords rapprochés.', { action: { label: 'Annuler', run: undo } }) }}><ArrowDownUp />Lisser</Button>
-          <Button disabled={!p.chords.length || index < 0} tip="Lire à partir de l’accord choisi" onClick={() => toggleProgression(blockStarts(p.chords)[Math.max(0, index)])}>Lire d’ici</Button>
-        </div>
-        {p.chords.length ? <Ribbons p={p} selected={selected} /> : <div className="voices blank"><Empty title="Ta progression commence ici" action={<div className="row"><Button tone="primary" onClick={() => insert([parseChord(p.key.scale === 'major' ? `${p.key.root}maj7` : `${p.key.root}m7`)!], -1)}>Ajouter un premier accord</Button><Button onClick={() => go('moods')}>Partir d’une ambiance</Button></div>}>Choisis un accord à droite, ou écris-en plusieurs, par exemple Cm7 Fm9 G7. Tu pourras les déplacer et changer leur durée ici.</Empty></div>}
-        <SoundDeck />
-      </div>
-      <Scroll name={index < 0 ? 'studio' : 'block'} className="side">{index < 0 ? <ProgressionPanel p={p} /> : <BlockPanel p={p} index={index} />}</Scroll>
-    </div>
+    <Scroll name="studio" className="pad studio">
+      <header className="head" ref={top}>
+        <div><h1>Ma suite d’accords</h1><p>{p.chords.length ? `${p.chords.length} accord${p.chords.length > 1 ? 's' : ''}, ${String(bars).replace('.', ',')} mesure${bars >= 2 ? 's' : ''}, ${keyName(p.key)}` : 'Elle est vide. Génère une suite plus bas, ou ajoute un accord.'}</p></div>
+        <div className="row"><Select label="Suite ouverte" hideLabel value={p.id} options={project.progressions.map((other) => [other.id, other.name] as const)} onChange={(id) => openProgression(project.id, id)} /><Button onClick={() => addProgression({ key: p.key, meter: p.meter })}><Plus />Nouvelle suite</Button></div>
+      </header>
+      <Suite p={p} selected={selected} />
+      {index >= 0 ? <EditBlock key={p.chords[index].id} p={p} index={index} mode={mode} onMode={setMode} /> : (
+        <section className="card edit" aria-label="Ajouter des accords">
+          <Choices title={p.chords.length ? 'Ajouter à la fin' : 'Commencer par'} choices={nextChords(p)} tonality={p.key} action="Ajouter" from={p.chords.at(-1) ?? nextChords(p)[0]} onPick={(chord) => append([chord])} />
+          <ChordEntry />
+        </section>
+      )}
+      <SuiteSettings p={p} />
+      <Ideas p={p} onUse={() => top.current?.scrollIntoView()} />
+    </Scroll>
   )
 }

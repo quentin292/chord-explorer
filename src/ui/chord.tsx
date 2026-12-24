@@ -19,7 +19,7 @@ import { Piano, rangeFor } from './Piano'
 export function chordMarks(chord: Chord, keys: number[]): Map<number, string> {
   const names = chordNotes(chord)
   const pcs = chordPitchClasses(chord)
-  return new Map(keys.map((key) => [key, names[pcs.indexOf(mod12(key))] ?? '']))
+  return new Map(keys.map((key) => [key, names[pcs.indexOf(mod12(key))] ?? SPELLINGS[mod12(key)][0]]))
 }
 export function scaleMarks(key: Key, keys: number[]): Map<number, string> {
   const names = scaleNotes(key)
@@ -101,18 +101,6 @@ export function ExampleView({ id, example }: { id: string; example: Example }) {
       <Piano low={low} high={high} marks={marks} className="mini" />
     </figure>
   )
-}
-
-/** Trait de lecture, déplacé sans repasser par React. */
-export function Playhead({ id, scale }: { id: string; scale: number }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const hide = () => { if (ref.current && playingId() !== id) ref.current.style.opacity = '0' }
-    const stopFrame = onFrame((beat, playing) => { if (ref.current && playing === id) { ref.current.style.opacity = '1'; ref.current.style.transform = `translateX(${beat * scale}px)` } })
-    const stopPlayer = onPlayer(hide)
-    return () => { stopFrame(); stopPlayer() }
-  }, [id, scale])
-  return <div ref={ref} className="playhead" style={{ opacity: 0 }} />
 }
 
 /** Index du bloc en cours de lecture, ou -1. */

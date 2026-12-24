@@ -22,14 +22,14 @@ export function OctaveButtons() {
   return <div className="octave"><Button icon tip="Octave en dessous" shortcut="octaveDown" disabled={octave <= 0} onClick={() => shiftOctave(-1)}><ChevronLeft /></Button><span>Octave {octave}</span><Button icon tip="Octave au-dessus" shortcut="octaveUp" disabled={octave >= 7} onClick={() => shiftOctave(1)}><ChevronRight /></Button></div>
 }
 
-/** Clavier du bas : l'accord choisi sur la page Accords, et les lettres à jouer partout. */
+/** Clavier du bas de la page Accords : l'accord choisi, et les lettres à jouer. */
 export function KeyboardDock() {
-  const { page, octave, tools: { chord } } = useStore((s) => s.settings)
+  const { octave, tools: { chord } } = useStore((s) => s.settings)
   const letters = useLetters()
-  const keys = page === 'chords' ? voiceChord(chord, chord) : []
+  const keys = voiceChord(chord, chord)
   const start = 12 * (octave + 1)
   const low = Math.max(0, Math.min(36, start, ...keys.map((key) => key - (key % 12))))
   const high = Math.min(127, Math.max(83, start + 31, ...keys.map((key) => key + 11 - (key % 12))))
-  const marks = useMemo(() => (keys.length ? chordMarks(chord, keys) : undefined), [chord, keys.length])
+  const marks = useMemo(() => chordMarks(chord, keys), [chord])
   return <footer className="dock"><OctaveButtons /><Piano low={low} high={high} marks={marks} letters={letters} /></footer>
 }

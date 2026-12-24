@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { cleanName, createLog, freeName, readJson, writeSafely } from '../electron/files'
+import { cleanName, createLog, readJson, writeSafely } from '../electron/files'
 import { DB_NAME, open } from '../electron/store'
 import { openingBounds } from '../electron/window'
 
@@ -130,14 +130,11 @@ describe('fenêtre', () => {
 })
 
 describe('fichiers', () => {
-  test('noms acceptés par Windows et jamais écrasés', () => {
+  test('noms acceptés par Windows', () => {
     expect([cleanName('Nuit: d/hiver?.mid'), cleanName('...'), cleanName('  a  b. ')]).toEqual(['Nuit d hiver.mid', 'Sans titre', 'a b'])
     const long = cleanName(`${'A'.repeat(200)} - Accords.mid`)
     expect(long).toHaveLength(120)
     expect(long).toMatch(/A - Accords\.mid$/)
-    writeFileSync(join(dir, 'Basse.mid'), '')
-    writeFileSync(join(dir, 'Basse (2).mid'), '')
-    expect(freeName(dir, 'Basse.mid')).toBe(join(dir, 'Basse (3).mid'))
   })
   test('écriture sûre, lecture tolérante, journal', () => {
     const file = join(dir, 'x', 'config.json')
